@@ -1,6 +1,10 @@
 # Metal_cutting
 
-Caso reproducible para corte ortogonal 2D en Kratos (PFEM Solid).
+## MPM para formación de viruta
+
+La [ruta APIC explícita en C++17](mpm_apic/README.md) incluye los casos de Klippel V0123–V0125 y pruebas de contacto. El [modelo MPM de dominios Q4](RUN_MPM.md) conserva su lanzador y su esquema de reinicio independientes.
+
+## Caso de corte ortogonal 2D en Kratos (PFEM Solid)
 
 ## Archivos clave
 

@@ -1,0 +1,4 @@
+test_id,vc_m_min,feed_mm_rev,Fc_N_per_mm,sd_Fc_N_per_mm,Ff_N_per_mm,sd_Ff_N_per_mm,edge_radius_um,sd_edge_radius_um,avg_chip_um,sd_avg_chip_um,cut_length_mm,wear,force_status,pdf_page
+V0123,30.0,0.1,262.5,23.4,152.9,15.5,43.1,2.1,,,3440,L,ok,32
+V0124,30.0,0.1,253.2,26.7,144.5,16.8,39.0,2.9,,,3440,L,ok,32
+V0125,30.0,0.1,258.1,25.7,147.2,15.7,38.4,2.5,147.3,,3440,L,ok,32
