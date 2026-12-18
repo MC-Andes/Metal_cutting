@@ -37,10 +37,10 @@ def check_inputs():
             raise ValueError(row)
         if (vis != (case!="VVgrid") or phase != (.5 if case=="VVphase" else 0)
                 or mu != (.5 if case=="VVmu" else .35)
-                or target != (600 if case=="VVmu" else 400 if case in ("VVgrid","VVvis","VVphase") else 1000)):
+                or target != (600 if case=="VVmu" else 400 if case in ("VVgrid","VVvis","VVmid","VVphase") else 1000)):
             raise ValueError(row)
         result[case] = args
-    if set(result) != {"VV25","VVvis","VVgrid","VVphase","VVmu","V0123","V0124","V0125"}:
+    if set(result) != {"VV25","VVvis","VVmid","VVgrid","VVphase","VVmu","V0123","V0124","V0125"}:
         raise ValueError("Incomplete campaign")
     return result
 

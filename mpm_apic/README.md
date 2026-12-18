@@ -1,5 +1,7 @@
 # Corte ortogonal con MPM explícito
 
+[Resultados de 1 mm y comparación con Klippel](results_1mm/Informe.md) · [Errores por ensayo](results_1mm/comparacion.csv) · [Controles a 400 µm](results_1mm/control400.csv)
+
 Esta ruta conserva las partículas durante el corte. La herramienta avanza en +x y la base tiene velocidad nodal nula. No hay plano de separación, erosión ni criterio de rotura. El cálculo representa deformación plana y un ancho de 1 mm. El integrador y el estado son incompatibles con el lanzador implícito Q4 del repositorio.
 
 ## Reproducción desde la raíz
@@ -15,7 +17,7 @@ python3 mpm_apic/run.py V0125 runs/V0125
 Para la campaña con Slurm en Hypatia, ejecutar desde el nodo de acceso únicamente la preparación y el envío. Cada simulación utiliza un núcleo. El script de lote carga GCC 13.1.0. El directorio de destino debe ser nuevo.
 
 ```sh
-for id in VV25 V0123 V0124 V0125 VVvis VVgrid VVphase VVmu; do
+for id in VV25 V0123 V0124 V0125 VVvis VVmid VVgrid VVphase VVmu; do
   python3 mpm_apic/run.py "$id" "runs/$id" --slurm
 done
 ```
@@ -27,6 +29,7 @@ El [manifiesto](campaign.txt) recoge los argumentos de producción. Cada fila co
 | VV25 | Desarrollo a 25 m/min, ataque 10°, radio 25 µm y h = 15,625 µm | 1 mm |
 | V0123, V0124, V0125 | [Ensayos Ck45 de Klippel et al.](experiment/KLIPPEL_2024.md) a 30 m/min, ataque 0°, radios 43,1, 39,0 y 38,4 µm | 1 mm |
 | VVvis | Como VV25 con h = 25 µm | 400 µm |
+| VVmid | Como VV25 con h = 21,875 µm | 400 µm |
 | VVgrid | Como VV25 con campo nodal único | 400 µm |
 | VVphase | Como VV25 con desplazamiento horizontal de media celda | 400 µm |
 | VVmu | Sensibilidad respecto a V0125 con μ = 0,50 en vez de 0,35 | 600 µm |
@@ -53,3 +56,18 @@ python3 mpm_apic/checks/campos.py runs/VV25 runs/V0125 --out runs/fields
 ```
 
 Los estadísticos de presión de frente usan centros en |x−avance| < 150 µm y |y−550| < 100 µm. Las mediciones de área por longitud se limitan al tronco de la viruta. `t200` toma la banda de 50 a 250 µm sobre la superficie inicial. Divide la suma de J ΔX² por la longitud de la línea de centroides ponderados en franjas de 50 µm con extensión de media franja a ambos extremos. Se exige suficiente altura y ocupación en las once muestras finales. Esto no replica toda la longitud desplegada de la viruta experimental.
+
+Para reunir las réplicas de Klippel, ejecutar los análisis sobre las tres carpetas. Se requiere SciPy para el grafo de conectividad.
+
+```sh
+set -- runs/V0123 runs/V0124 runs/V0125
+python3 mpm_apic/checks/compara.py "$@" --out runs/stats
+python3 mpm_apic/checks/campos.py "$@" --out runs/fields
+python3 mpm_apic/checks/geometria.py "$@" --out runs/fields
+python3 mpm_apic/checks/dispersion.py "$@" --out runs/fields
+python3 mpm_apic/experiment/compare.py runs/stats/fisica.csv runs/fields/resumen.csv runs/comparacion.csv
+```
+
+`geometria.py` contrasta el jacobiano calculado con cuatro centros inicialmente vecinos y la media de sus determinantes constitutivos. Los cuadrados iniciales son un diagnóstico independiente de muestreo. No pertenecen al integrador. La banda de análisis abarca de 50 a 150 µm sobre la pieza a 400 y 600 µm de avance, y de 50 a 250 µm durante los 100 µm finales de las corridas de 1 mm. La conectividad de `dispersion.py` utiliza un radio de 2,5 separaciones iniciales.
+
+Para localizar el máximo de V0124, usar el estado binario de 300 µm en la misma arquitectura y con los mismos parámetros de compilación que la corrida. En una carpeta vacía junto a `V0124`, copiar `checks/replay.cpp` y `checks/replay.sh`. En Hypatia ejecutar `sbatch replay.sh ../V0124 30 33`. El programa exige igualdad exacta de los CSV de las cuatro instantáneas. `vecinos.py` recibe el directorio del archivo `peak.csv` y mide las nueve distancias más cercanas. Este procedimiento utiliza la copia del solver de la corrida de origen.
