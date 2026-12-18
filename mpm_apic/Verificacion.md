@@ -32,3 +32,17 @@ Se cargaron cinco puntos en el arco, variando visibilidad, μ entre 0 y 0,35 y s
 ## Limitación física
 
 La visibilidad por segmentos no es transitiva. Dos vecinos visibles pueden separarse numéricamente para evitar interacciones en sombra. El peso visible afectado puede exceder ampliamente el bloqueado cerca del arco. Cuando todos los centros se sitúan exactamente sobre el arco, cada cuerda entre centros distintos penetra el útil, de modo que se anula la comunicación nodal directa entre esos puntos. En la prueba con μ = 0,35 y separación nula esto produjo 58 incidencias bloqueadas y dos barridos PGS, frente a 152 con el campo único. Para medio espaciamiento hubo 12 incidencias bloqueadas y 84 barridos frente a 100. Esta variante constituye una sensibilidad de discretización. Requiere comparar energía, presión, integridad del flujo y fuerzas sin atribuir una mejora física automática al menor número de iteraciones.
+
+## Resolución directa cuando el barrido se estanca
+
+En el control de malla gruesa VVvis la versión inicial `b456bce` agotó 12 000 barridos a 83,54 µm. El reintento VVvis2 emplea la misma configuración. Conserva un estado adicional a 80 µm y activa la alternativa de `contact.hpp` únicamente al agotar los barridos. Las demás corridas se iniciaron con `b456bce`.
+
+El problema reducido usa la matriz de movilidad Dᵢⱼ = Σₖ wᵢₖ wⱼₖ / mₖ, expresada en las bases normal y tangencial de cada par de restricciones, con masas nodales normalizadas por la masa de una partícula. La velocidad libre se restaura antes de cada evaluación. Para cada centro se prueban cuatro estados.
+
+- Abierto, ambos impulsos nulos.
+- Adherencia, velocidad normal corregida por holgura y velocidad tangencial nulas.
+- Deslizamiento, velocidad normal corregida nula e impulso tangencial igual a ±μ por el impulso normal.
+
+Se parte del estado estimado por el último barrido. Cada combinación define un sistema lineal con pivoteo parcial. Las violaciones generan estados vecinos, con un límite de 2048 candidatos. La comprobación final recalcula las velocidades en la malla, exige impulso normal no negativo, pertenencia al cono, cierre normal activo y el mismo residuo del punto fijo de Coulomb que PGS. Se aborta si se agota la búsqueda. Esta verificación no certifica unicidad ni existencia para geometrías arbitrarias.
+
+La prueba `direct_test.cpp` inicia la búsqueda con todos los contactos abiertos, tanto con campo único como con partición, dos holguras y tres coeficientes de fricción. Compara el impulso total con PGS y verifica independientemente complementariedad y disipación. En las doce configuraciones locales, el residuo máximo resultó 2,15 × 10⁻¹⁶ m/s y la discrepancia relativa máxima de impulso 9,06 × 10⁻¹⁰.

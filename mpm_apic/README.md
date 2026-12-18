@@ -4,7 +4,7 @@ Esta ruta conserva las partículas durante el corte. La herramienta avanza en +x
 
 ## Reproducción desde la raíz
 
-Se requiere Python 3.9 o posterior y C++17. Las pruebas se ejecutan en un directorio temporal nuevo. Incluyen nueve geometrías analíticas, ocho variantes de impacto y 234 pasos de V0125.
+Se requiere Python 3.9 o posterior y C++17. Las pruebas se ejecutan en un directorio temporal nuevo. Incluyen nueve geometrías analíticas, ocho variantes de impacto, doce comparaciones entre solvers de contacto y 234 pasos de V0125.
 
 ```sh
 bash mpm_apic/check.sh
@@ -37,7 +37,19 @@ El lanzador verifica la identidad de la [tarjeta histórica](../cases/cutting2d/
 
 * APIC, B-splines cuadráticos, integración explícita y actualización local de Cayley. Elasticidad logarítmica tridimensional, retorno plástico Johnson–Cook con calentamiento adiabático y difusión por proyección. La tarjeta de AISI 1045 de Jaspers representa otro lote. Se asigna a la pieza el 90 % del trabajo de fricción. No se modela intercambio por conducción con la herramienta.
 * Presión local positiva en compresión, p = −K ln(J)/J. No hay recorte de tensiones. Las opciones de mezcla MLS y proyección de incrementos volumétricos se conservan para ensayos descartados y están desactivadas en la campaña. Con proyección, el campo de salida se calcula con el soporte congelado al comienzo del paso y la nueva historia. No usar la auditoría de presión local para ese modo.
-* [Visibilidad](Verificacion.md) mediante nodos coincidentes solo en soportes incompatibles. El PGS resuelve contacto unilateral y fricción de Coulomb. Se vuelve a comprobar el punto fijo sobre todas las restricciones tras el barrido completo. Si el residuo no baja de 10⁻⁹ m/s en 12 000 barridos, se detiene. El límite de iteraciones aumenta respecto a la referencia y la tolerancia se mantiene.
+* [Visibilidad](Verificacion.md) mediante nodos coincidentes solo en soportes incompatibles. El PGS resuelve contacto unilateral y fricción de Coulomb. Se vuelve a comprobar el punto fijo sobre todas las restricciones tras el barrido completo. Si el residuo no baja de 10⁻⁹ m/s en 12 000 barridos, se resuelve el sistema acoplado por conjuntos activos y se repite la verificación. El cálculo se detiene si ambos métodos fallan. El límite de iteraciones aumenta respecto a la referencia y la tolerancia se mantiene.
 * `history.csv` contiene intervalos de hasta 100 pasos. Las fuerzas Fx y Fy sobre el material son medias por intervalo. Para la comparación se integran Fx y −Fy con el tiempo. El ancho de 1 mm hace coincidir los valores numéricos de N y N/mm. Se registran pmin y pmax en MPa al final del intervalo, y pLowAll y pHighAll acumulan extremos de todos los pasos. El defecto bruto incluye la pérdida por transferencias y proyecciones. El cierre contable se informa por separado.
 * `sNNNN.csv` conserva el orden material y las coordenadas de referencia. Posiciones en µm, velocidad en m/s, temperatura en K, p y q en MPa. Las líneas VIS del registro acumulan incidencias de pares por nodo y pesos separados. Los binarios de estado son volcados nativos para auditoría con la misma ABI. No se deben intercambiar con otras versiones.
 * Una ejecución completa no demuestra convergencia, estacionariedad ni validación experimental. Hay que revisar el impacto inicial, la energía, las pérdidas, las tensiones extremas y el flujo. El avance simulado es solo una fracción del recorrido experimental.
+
+## Verificar las salidas
+
+Una vez alcanzado el horizonte de producción, se puede contrastar el trabajo, la presión reconstruida a partir de J, el calor y la persistencia de etiquetas, y obtener fuerzas medias y medidas geométricas. Se requiere NumPy. Ejecutar sin deshabilitar las aserciones de Python.
+
+```sh
+python3 mpm_apic/checks/audita.py runs/VV25 runs/V0125 --out runs/audit
+python3 mpm_apic/checks/compara.py runs/VV25 runs/V0125 --out runs/stats
+python3 mpm_apic/checks/campos.py runs/VV25 runs/V0125 --out runs/fields
+```
+
+Los estadísticos de presión de frente usan centros en |x−avance| < 150 µm y |y−550| < 100 µm. Las mediciones de área por longitud se limitan al tronco de la viruta. `t200` toma la banda de 50 a 250 µm sobre la superficie inicial. Divide la suma de J ΔX² por la longitud de la línea de centroides ponderados en franjas de 50 µm con extensión de media franja a ambos extremos. Se exige suficiente altura y ocupación en las once muestras finales. Esto no replica toda la longitud desplegada de la viruta experimental.

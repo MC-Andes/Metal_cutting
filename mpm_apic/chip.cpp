@@ -198,6 +198,7 @@ struct Sim {
  Vec interp(int p)const{
   Vec v;auto *b=&w[9*p];for(int k=0;k<9;k++)v.add(g[b[k].j].v,b[k].w);return v;
  }
+#include "contact.hpp"
  void solve(double d){
   for(int j:active)g[j]=Node{};
   active.clear();hits.clear();
@@ -265,7 +266,7 @@ struct Sim {
     if(err<1e-18)break;
    }
   }
-  if(it==12000)throw runtime_error("contact residual");
+  if(it==12000){err=directContact(d);it--;}
   maxit=max(maxit,it+1);mxerr=max(mxerr,sqrt(err));
   for(auto &r:hits)if(r.jn>0){
    auto &p=P[r.p];p.contact=true;Vec v=interp(r.p)-U;
@@ -343,7 +344,7 @@ struct Sim {
    file<<p.X.x/um<<','<<p.X.y/um<<','<<p.x.x/um<<','<<p.x.y/um<<','<<p.v.x<<','<<p.v.y<<','<<a.alpha<<','<<a.T<<','<<-p.ptau/(1e6*a.J)<<','<<a.q/(1e6*a.J)<<','<<a.J<<','<<p.contact<<','<<-K*p.logJ/(1e6*a.J)<<','<<p.eta<<'\n';
   }
   file.close();if(!file)throw runtime_error("snapshot");
-  if(frame>0 && frame%10==0){
+  if((frame>0 && frame%10==0) || frame==8){
    char path[80];snprintf(path,sizeof(path),"state%04d.bin",frame);
    ofstream out(path,ios::binary);
    auto write=[&](auto &v){out.write(reinterpret_cast<const char*>(&v),sizeof(v));};
@@ -353,6 +354,7 @@ struct Sim {
    out.write(reinterpret_cast<const char*>(P.data()),sizeof(Pt)*P.size());out.close();
    if(!out)throw runtime_error("state write");
   }
+  cout<<"DIRECT_COUNT "<<directCount<<endl;
   hist.flush();if(!hist)throw runtime_error("history");
   frames<<frame<<','<<t<<','<<t*V/um<<endl;
  }

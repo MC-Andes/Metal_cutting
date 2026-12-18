@@ -4,7 +4,7 @@ src="$(cd "$(dirname "$0")" && pwd)"
 temp="$(mktemp -d)"
 cd "$temp"
 echo "Checks in $temp"
-for t in validate pgs; do
+for t in validate pgs direct_test; do
   "${CXX:-c++}" -std=c++17 -O3 -ffp-contract=off "$src/$t.cpp" -o "$t"
   ./"$t"
 done
