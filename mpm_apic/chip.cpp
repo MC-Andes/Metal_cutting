@@ -7,7 +7,8 @@
 #include <cstdio>
 #include <cstdlib>
 using namespace std;
-constexpr double um=1e-6,L=1500*um,H=600*um,depth=100*um,width=1e-3;
+constexpr double um=1e-6,H=600*um,depth=100*um,width=1e-3;
+double L=1500*um;
 double V=25./60.,rad=25*um,rakeDeg=10,reliefDeg=7,mls=0;
 bool visibility=false;
 double mobility=0, storage=0;
@@ -53,7 +54,7 @@ struct Sim {
    throw runtime_error("invalid discretization or material control");
   int px=lround(L/dp),py=lround(H/dp);
   if(abs(px*dp-L)>1e-12||abs(py*dp-H)>1e-12)throw runtime_error("tiling");
-  nx=ceil(2.2e-3/h)+10;ny=ceil(2.2e-3/h)+10;base=ceil(.55e-3/h)+4;
+  nx=ceil((L+1.5e-3)/h)+10;ny=ceil((L+1.e-3)/h)+10;base=ceil(.55e-3/h)+4;
   g.resize(nx*ny);
   for(int j=0;j<py;j++)for(int i=0;i<px;i++){
    Vec x={(i+.5)*dp,(j+.5)*dp};Pt p;p.X=p.x=x;P.push_back(p);
@@ -417,9 +418,13 @@ struct Sim {
   hist.flush();if(!hist)throw runtime_error("history");
   frames<<frame<<','<<t<<','<<t*V/um<<endl;
  }
- void run(double target){
-  int frame=0;Vec last;double then=0;
-  dump(0);double finish=target*um/V;
+#include "restart.hpp"
+ void run(double target,int frame=0,const string& src=""){
+  if(frame)resume(src,frame);
+  Vec last=z.tool;double then=t;
+  dump(frame);
+  if(frame)checkSnapshot(src,frame);
+  double finish=target*um/V;
   while(t<finish){
    double next=min(finish,(frame+1)*dxout/V);double span=next-t;
    if(span<=1e-16){t=finish;break;}
@@ -448,8 +453,20 @@ struct Sim {
 };
 #ifndef CHIP_TEST
 int main(int argc,char**argv){
- if(argc!=19 && argc!=16)return 2;
- if(argc==19){
+ if(argc!=22 && argc!=19 && argc!=16)return 2;
+ int start=0;string src;
+ if(argc==22){
+  L=stod(argv[19])*um;start=stoi(argv[20]);src=argv[21];
+  if(!(L>0 && L<=.01 && start>=0 && start*stod(argv[9])<stod(argv[10])))return 2;
+  if(start){
+   ifstream in(src+"/inputs");
+   for(int i=1;i<=18;i++){
+    double v=0;
+    if(!(in>>v) || (i!=10 && v!=stod(argv[i])))throw runtime_error("incompatible restart inputs");
+   }
+  }
+ }
+ if(argc>=19){
  storage=stod(argv[18]);if(!(storage>=0 && isfinite(storage)))return 2;
  mobility=stod(argv[16]);orderHP=stoi(argv[17]);
  if(!(mobility>=0 && isfinite(mobility) && orderHP>=1 && orderHP<=6 && atof(argv[7])==0))return 2;
@@ -458,7 +475,7 @@ int main(int argc,char**argv){
  if(!(V>0 && rad>0 && mls>=0 && mls<=1 && rakeDeg>=0 && rakeDeg<45))return 2;
  try{
   Sim sim(atof(argv[1]),atof(argv[2]),atof(argv[3]),atof(argv[4]),atof(argv[5]),atof(argv[6]),atof(argv[7]),atof(argv[8]),atof(argv[9]));
-  sim.run(atof(argv[10]));
+  sim.run(atof(argv[10]),start,src);
  }catch(exception&e){cerr<<e.what()<<endl;return 1;}
 }
 #endif
