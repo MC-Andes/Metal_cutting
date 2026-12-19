@@ -13,12 +13,15 @@ sha256sum waves.hpp chip.cpp contact.hpp mat.hpp restart.hpp
 read -ra args <inputs
 if (( ${#args[@]}!=21 && ${#args[@]}!=24 ));then exit 2;fi
 if (( args[19]>0 ));then
- (cd "${args[20]}" && grep "  state$(printf '%04d' "${args[19]}").bin$" estados.sha256|sha256sum -c -)
+ manifest=estados.sha256
+ if [[ -s origin.sha256 ]];then manifest="$PWD/origin.sha256";fi
+ (cd "${args[20]}" && grep "  state$(printf '%04d' "${args[19]}").bin$" "$manifest"|sha256sum -c -)
 fi
 flags=()
 if [[ -f material ]];then
  case "$(cat material)" in
   T9) flags=(-DCK45_T9);;
+  free) flags=(-DFREE_END);;
   proxy) ;;
   *) exit 2;;
  esac

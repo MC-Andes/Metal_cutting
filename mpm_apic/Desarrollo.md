@@ -27,7 +27,7 @@ Se requieren NumPy, SciPy y para las animaciones Pillow e imageio-ffmpeg. La vis
 ## Campaña
 
 * [E](extensions.txt) restaura los estados de W a 1000 µm y avanza hasta 1700 µm sobre una pieza de 1500 µm. Echeck reitera de 900 a 1000 µm en W0124.
-* [D](developed.txt) prescribe una longitud inicial de 2500 µm y un avance de 2700 µm. El cambio de geometría y masa requiere iniciar estas trayectorias sin deformación. Añadir puntos intactos a una pieza cargada alteraría las condiciones iniciales. A partir de 2000 µm queda menos margen que en el contraste histórico. El paso por la coordenada nominal del extremo no implica desprendimiento.
+* [D](developed.txt) prescribe una longitud inicial de 2500 µm y un primer tramo reproducible de 2300 µm seguido por la continuación L. El cambio de geometría y masa requiere iniciar estas trayectorias sin deformación. Añadir puntos intactos a una pieza cargada alteraría las condiciones iniciales. A partir de 2000 µm queda menos margen que en el contraste histórico. El paso por la coordenada nominal del extremo no implica desprendimiento.
 * [T](transient.txt) compara nueve sensibilidades a partir de una única condición W0124 a 300 µm. [Z](repeats.txt) repite de 900 a 930 µm las trayectorias W como controles temporales.
 * [K y H](lot.txt) separan el efecto de las constantes de material, del límite de corte y del coeficiente de fricción. [U](stability.txt) ensaya el barrido angular en un solo sentido y la mitad del paso. Uphase desplaza la malla media celda. Udt y Ushift prolongan los controles Wdt y Wphase con su ley original.
 
@@ -44,3 +44,22 @@ En K se usan A = 392 MPa, B = 735 MPa, n = 0,304, C = 0,01 y tasa de referencia 
 ## Medidas
 
 Los intervalos de fuerza abarcan los 100 µm precedentes y se ponderan por tiempo. El espesor por área utiliza la estimación del tronco de W. Se contrasta con el ancho transversal de la nube a cuatro alturas mediante una dirección local calculada sin J, diferencia de extremos más ΔX. Las medidas se omiten si no se resuelve la franja. El flujo neto corresponde al cambio de masa por encima de 700 µm en todo el dominio normalizado por la masa barrida nominal. El indicador de conectividad usa un radio de 2,5 ΔX y por sí solo no identifica fractura. El salto de presión se mide en pares visibles cada 10 µm, excluyendo el extremo inicial de cada ventana. Las trazas registran de 0 a 30 µm tras cada centena a partir de 300 µm, con el paso más próximo a cada 0,02 µm.
+
+## Salida y fin de contacto
+
+Los manifiestos [release](release.txt) y [full_exit](full_exit.txt) añaden el modo de espacio libre. Las coordenadas de los nodos se conservan. Se reserva espacio de almacenamiento por debajo del borde inferior y se restringe el apoyo a la huella inicial con una banda de 1,5 h por lado. Los nodos adicionales quedan libres. El solver cuenta los pasos con al menos un impulso normal positivo y la longitud final en pasos sin contacto. La pérdida de contacto se refiere a la herramienta. No se ha añadido un criterio de rotura.
+
+El tramo D se programó originalmente hasta 2700 µm. Al rebasar la parte inferior de la malla la versión original se detuvo entre 2,57 y 2,59 mm. El manifiesto actual termina D a 2300 µm y L restaura ese estado para continuar hasta 3200 µm. El solape de las dos trayectorias permite comprobar que la ampliación no alteró el cálculo antes de encontrar el límite. Para la pieza corta, E llega hasta 1700 µm y Y hasta 2100 µm. Ycheck prueba la ampliación desde 1600 hasta 1700 µm.
+
+Ejemplo de la secuencia larga, ejecutando cada comando tras completar el anterior y usando carpetas nuevas
+
+```bash
+python3 mpm_apic/long_run.py D0124 runs --slurm
+python3 mpm_apic/long_run.py L0124 runs --slurm
+python3 mpm_apic/checks/join.py runs/D0124 runs/L0124 joined/L0124
+python3 mpm_apic/checks/audita.py joined/L0124 --out reports/balances
+python3 mpm_apic/checks/developed.py joined/L0124 --out reports
+python3 mpm_apic/checks/side.py joined/L0124 reports/L0124 --exterior
+```
+
+Si el trabajo de la última ventana es cero, la razón incremental de defecto energético se deja sin definir. Se conserva el valor absoluto en julios con su signo, además del balance acumulado.

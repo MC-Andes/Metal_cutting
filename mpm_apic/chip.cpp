@@ -45,6 +45,14 @@ struct Hit {int p; Vec n,t; double gap,D,jn=0,jt=0,cap=1.e100;};
 struct Ledger{double work=0,fr=0,loss=0,err=0;Vec tool,support;double p2g=0,g2p=0,projection=0,clamp=0,workInt=0,dtDiss=0,delta=0,frMin=0,nodal=0;};
 struct Sim {
  double h,dp,S,mu,dt,m,vol,cfl,off,blend,origin,dxout;
+ int lower=0;
+ bool clampNode(int j)const{
+  if(!lower)return j<5*nx;
+  // Keep the complete support of the original bottom row, including
+  // one B2 radius beyond each end. No fictitious floor in free space.
+  const double x=(j%nx-base)*h+origin;
+  return j<(lower+5)*nx && x>=-1.5*h && x<=L+1.5*h;
+ }
  int nx,ny,base;vector<Node> g;vector<Pt>P;vector<Stencil>w;vector<Hit>hits;
  Ledger z;double t=0,minGap=1,minTemp=1e5,maxSlip=0,peak=0,mxerr=0,excess=0;int step=0,maxit=0;double pLo=0,pHi=0;
  double relocation=0,volumeNet=0,volumeRoundoff=0;
@@ -59,6 +67,11 @@ struct Sim {
   int px=lround(L/dp),py=lround(H/dp);
   if(abs(px*dp-L)>1e-12||abs(py*dp-H)>1e-12)throw runtime_error("tiling");
   nx=ceil((L+1.5e-3)/h)+10;ny=ceil((L+1.e-3)/h)+10;base=ceil(.55e-3/h)+4;
+#ifdef FREE_END
+  lower=int(ceil(1.6e-3/h));
+  ny+=lower;
+  nx+=int(ceil(1.e-3/h));
+#endif
   g.resize(nx*ny);
   for(int j=0;j<py;j++)for(int i=0;i<px;i++){
    Vec x={(i+.5)*dp,(j+.5)*dp};Pt p;p.X=p.x=x;P.push_back(p);
@@ -133,7 +146,7 @@ struct Sim {
    }
    visHead[j]=-1;
    if(l<=r)continue;
-   if(j<5*nx)throw runtime_error("visibility reached support");
+   if(clampNode(j))throw runtime_error("visibility reached support");
    splitAny=true;visSplits++;
    // Interval stabbing gives the minimum number of cliques. Compare two
    // optimal covers, choosing the one cutting less weighted pair support.
@@ -192,7 +205,7 @@ struct Sim {
  void stencil(int p){
   auto &q=P[p]; double x=(q.x.x-origin)/h+base,y=q.x.y/h+4;
   int i0=int(floor(x-.5)),j0=int(floor(y-.5));
-  if(i0<0 || j0<0 || i0+2>=nx || j0+2>=ny)throw runtime_error("grid overflow");
+  if(i0<0 || j0+lower<0 || i0+2>=nx || j0+2+lower>=ny)throw runtime_error("grid overflow");
   double a=x-(i0+1),b=y-(j0+1);
   double wx[]={.5*(.5-a)*(.5-a),.75-a*a,.5*(a+.5)*(a+.5)};
   double wy[]={.5*(.5-b)*(.5-b),.75-b*b,.5*(b+.5)*(b+.5)};
@@ -200,7 +213,7 @@ struct Sim {
   auto *k=&w[p*9];
   for(int j=0;j<3;j++)for(int i=0;i<3;i++){
    double v=wx[i]*wy[j],X=(i-1-a)*h,Y=(j-1-b)*h;
-   int l=(j0+j)*nx+i0+i;*k++={l,v,(1-mls)*gx[i]*wy[j]/h+mls*4*v*X/(h*h),(1-mls)*gy[j]*wx[i]/h+mls*4*v*Y/(h*h),X,Y};
+   int l=(j0+j+lower)*nx+i0+i;*k++={l,v,(1-mls)*gx[i]*wy[j]/h+mls*4*v*X/(h*h),(1-mls)*gy[j]*wx[i]/h+mls*4*v*Y/(h*h),X,Y};
    Node &n=g[l];if(v>0 && n.m==0)active.push_back(l);n.m+=v;n.v.add(q.v+q.Cx*X+q.Cy*Y,v);
    n.T+=q.a.T*v;
    if(blend)n.p+=v*K*q.eta;
@@ -275,7 +288,7 @@ struct Sim {
    if(instrument){
     double div=0;
     if(gradDiv)for(int k=0;k<9;k++){
-     auto &e=b[k];if(e.j<5*nx)continue;
+     auto &e=b[k];if(clampNode(e.j))continue;
      auto v=g[e.j].v;
      div+=e.gx*v.x+e.gy*v.y;
     }
@@ -302,7 +315,7 @@ struct Sim {
    n.v=n.v+dv;
    n.star=n.v;
    
-   if(j<5*nx){z.clamp+=.5*m*n.m*n.v.norm2();baseI.add(n.v,-n.m);n.v={};n.I=0;}
+   if(clampNode(j)){z.clamp+=.5*m*n.m*n.v.norm2();baseI.add(n.v,-n.m);n.v={};n.I=0;}
   }
   z.support.add(baseI,m);
   for(int i=0;i<int(P.size());i++){
@@ -359,7 +372,7 @@ struct Sim {
    excess=max(excess,abs(v.dot(r.n)+r.gap/d));
   }
   for(int j:active){
-   auto &n=g[j];if(n.m==0)continue;z.nodal+=.5*m*n.m*(n.v-n.v0).norm2();if(j<5*nx)continue;kg1+=n.m*n.v.norm2();
+   auto &n=g[j];if(n.m==0)continue;z.nodal+=.5*m*n.m*(n.v-n.v0).norm2();if(clampNode(j))continue;kg1+=n.m*n.v.norm2();
    z.projection+=.5*m*n.m*(n.v-n.star).norm2();
    z.workInt-=d*vol*n.f.dot(n.v);
   }
@@ -453,6 +466,7 @@ struct Sim {
  void run(double target,int frame=0,const string& src=""){
   if(frame)resume(src,frame);
   Vec last=z.tool;double then=t;
+  int lastHit=step,activeSteps=0;
   dump(frame);
   if(instrument)recordFrame(frame);
   if(frame)checkSnapshot(src,frame);
@@ -466,6 +480,7 @@ struct Sim {
    if(trace && frame==baseFrame)sample(true);
    for(int s=0;s<ns;s++){
     solve(d);
+    for(const auto& hit:hits)if(hit.jn>0){lastHit=step;activeSteps++;break;}
     if(s+1==ns)t=next;
     if(trace && (s+1)*500.0/ns >= samples-(frame-baseFrame)*500-.5*500.0/ns)sample(false);
     if((s+1)%100==0 || s+1==ns || step==1){
@@ -484,6 +499,8 @@ struct Sim {
     }
    }
    if(trace && samples!=1+(frame+1-baseFrame)*500)throw runtime_error("trace count");
+   cout<<"CONTACT frame "<<frame+1<<" activeSteps "<<activeSteps<<" total "<<ns<<" freeTail "<<step-lastHit<<endl;
+   activeSteps=0;
    dump(++frame);
    if(instrument)recordFrame(frame);
   }

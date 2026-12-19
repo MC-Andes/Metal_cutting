@@ -10,11 +10,11 @@ import run
 def manifests():
     baseline=run.check_inputs()
     cases={}
-    for name in ('extensions','developed','transient','lot','stability','repeats'):
+    for name in ('extensions','developed','transient','lot','stability','repeats','release','full_exit'):
         for line in (run.ROOT/(name+'.txt')).read_text().splitlines():
             case,*a=line.split()
-            card=a.pop(0) if name in ('lot','stability','repeats') else 'proxy'
-            if case in cases or card not in ('proxy','T9') or len(a) not in (21,24):
+            card=a.pop(0) if name in ('lot','stability','repeats','release','full_exit') else 'proxy'
+            if case in cases or card not in ('proxy','T9','free') or len(a) not in (21,24):
                 raise ValueError(line)
             x=list(map(float,a[:20]))
             if not all(map(math.isfinite,x)) or x[:3]!=[25,2,1] or x[5:7]!=[.5,0] or x[8]!=10 or x[10]!=30:
@@ -23,8 +23,9 @@ def manifests():
             if x[11:18]!=list(map(float,baseline[parent][11:])) or x[18] not in (1500,2500):
                 raise ValueError(line)
             if x[19]:
+                baseline.update({k:v[0] for k,v in cases.items()})
                 old=a[20][3:]
-                if a[20]!='../'+old or old not in baseline or card!='proxy':raise ValueError(line)
+                if a[20]!='../'+old or old not in baseline or card not in ('proxy','free'):raise ValueError(line)
                 if any(float(a[i])!=float(baseline[old][i]) for i in range(18) if i!=9):raise ValueError(line)
             elif a[20]!='-':raise ValueError(line)
             cases[case]=(a,card)

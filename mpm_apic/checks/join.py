@@ -29,6 +29,8 @@ def join(source,branch,dest):
     shutil.copy2(branch/'inputs',dest/'inputs')
     for name in ('history.csv','frames.csv'):
         a=(source/name).read_text().splitlines()
+        if float(old[9])>frame*float(args[8]):
+            a=a[:1]+[r for r in a[1:] if float(r.split(',')[2])<=frame*float(args[8])+1e-7]
         b=(branch/name).read_text().splitlines()
         assert a[0]==b[0]
         if name=='frames.csv':
