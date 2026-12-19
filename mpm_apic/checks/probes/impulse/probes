@@ -1,0 +1,6 @@
+Pbase 0 10 1 5
+Poff 0 10 0 5
+Pfast 0 10 1 50
+Pvisc .5 10 1 5
+Pslow .5 100 1 5
+Pstiff 1 10 1 5

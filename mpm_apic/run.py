@@ -44,7 +44,7 @@ def check_inputs():
         raise ValueError("Incomplete campaign")
     # The new formulation starts from the same reference geometry, dp and mass.
     bulk = {"W0123":"V0123", "W0124":"V0124", "W0125":"V0125", "W25":"VV25",
-            "Wsoft":"V0124", "Wdt":"V0124", "Wphase":"V0124", "Xc0":"V0124"}
+            "Wsoft":"V0124", "Wdt":"V0124", "Wphase":"V0124", "Xc0":"V0124", "Wref":"V0124"}
     remaining = set(bulk)
     for row in (ROOT/"bulk_cases.txt").read_text().splitlines():
         case, *args = row.split()
@@ -53,6 +53,8 @@ def check_inputs():
         remaining.remove(case)
         expected = list(map(float, result[bulk[case]]))
         expected[0:2] = [25, 2]
+        if case == "Wref":
+            expected[0], expected[9] = 20, 400
         if case == "Wdt":
             expected[4], expected[9] = .16, 400
         if case == "Wphase":

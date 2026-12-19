@@ -4,7 +4,7 @@ import numpy as np
 import sys
 from compara import read,write
 
-def area_test(p,dp,lo,hi):
+def area_test(p,dp,lo,hi,interior=False):
     # Reference neighbors define a diagnostic, never used in momentum or contact.
     nx=len(np.unique(p['X']))
     def mid(a):
@@ -22,10 +22,12 @@ def area_test(p,dp,lo,hi):
     in_band=(mid(z)>=lo)&(mid(z)<hi)
     # Compare only complete squares on one side of the cutting level.
     cells=in_band&(mid(p['Y'])>500)&(mid(p['Y'])<600)
+    if interior:
+        cells &= mid(((z>=lo)&(z<hi)).astype(float))==1
     a=jac[cells];j=mid(p['J'])[cells]
     if not len(a):return None
     return [len(a),np.mean(a<=0),np.median(a/j),np.quantile(a/j,.10),np.quantile(a/j,.90),
-        np.mean(abs(a/j-1)>.05)]
+        np.mean(abs(a/j-1)>.05),a.sum()/j.sum(),np.sum(abs(a-j))/j.sum()]
 import argparse
 parser=argparse.ArgumentParser(description=__doc__)
 parser.add_argument("runs",nargs="+",type=Path)
@@ -33,7 +35,7 @@ parser.add_argument("--out",required=True,type=Path)
 args=parser.parse_args()
 out=args.out
 out.mkdir(exist_ok=True,parents=True)
-rows=[]
+rows=[];inner=[]
 for name in args.runs:
     d=Path(name)
     frames=read(d/'frames.csv')
@@ -42,9 +44,12 @@ for name in args.runs:
     for f in frames:
         if f['u']<399.99 or (400.01<f['u']<899.99 and abs(f['u']-600)>1e-5):continue
         p=read(d/('s%04d.csv'%f['frame']))
-        val=area_test(p,h/ratio,50,250 if f['u']>=899.99 else 150)
-        if val:
-            rows.append(dict(case=d.name,u=f['u'],count=val[0],nonpositive_frac=val[1],median_Jgeom_over_J=val[2],
-                 p10=val[3],p90=val[4],beyond_five_pct_frac=val[5]))
-    print(rows[-1])
+        for interior,table in [(False,rows),(True,inner)]:
+            val=area_test(p,h/ratio,50,250 if f['u']>=899.99 else 150,interior)
+            if val:
+                table.append(dict(case=d.name,u=f['u'],count=val[0],nonpositive_frac=val[1],median_Jgeom_over_J=val[2],
+                     p10=val[3],p90=val[4],beyond_five_pct_frac=val[5],
+                     signed_area_ratio=val[6],relative_L1=val[7]))
+    if rows:print(rows[-1])
 write(out/'geometria.csv',rows)
+if inner:write(out/'interior.csv',inner)
