@@ -1,12 +1,14 @@
 # Corte ortogonal con MPM explícito
 
-[Resultados de 1 mm y comparación con Klippel](results_1mm/Informe.md) · [Errores por ensayo](results_1mm/comparacion.csv) · [Controles a 400 µm](results_1mm/control400.csv)
+[Nueva campaña de compatibilidad volumétrica y presión](Volumen.md)
+
+[Resultados anteriores de 1 mm y comparación con Klippel](results_1mm/Informe.md) · [Errores por ensayo](results_1mm/comparacion.csv) · [Controles a 400 µm](results_1mm/control400.csv)
 
 Esta ruta conserva las partículas durante el corte. La herramienta avanza en +x y la base tiene velocidad nodal nula. No hay plano de separación, erosión ni criterio de rotura. El cálculo representa deformación plana y un ancho de 1 mm. El integrador y el estado son incompatibles con el lanzador implícito Q4 del repositorio.
 
 ## Reproducción desde la raíz
 
-Se requiere Python 3.9 o posterior y C++17. Las pruebas se ejecutan en un directorio temporal nuevo. Incluyen nueve geometrías analíticas, ocho variantes de impacto, doce comparaciones entre solvers de contacto y 234 pasos de V0125.
+Se requiere Python 3.9 o posterior y C++17. Las pruebas se ejecutan en un directorio temporal nuevo. Incluyen nueve geometrías analíticas, ocho variantes de impacto, doce comparaciones entre solvers de contacto y 234 pasos de V0125, 18 configuraciones volumétricas y 147 pasos de W0124.
 
 ```sh
 bash mpm_apic/check.sh
@@ -39,7 +41,7 @@ El lanzador verifica la identidad de la [tarjeta histórica](../cases/cutting2d/
 ## Formulación y medidas
 
 * APIC, B-splines cuadráticos, integración explícita y actualización local de Cayley. Elasticidad logarítmica tridimensional, retorno plástico Johnson–Cook con calentamiento adiabático y difusión por proyección. La tarjeta de AISI 1045 de Jaspers representa otro lote. Se asigna a la pieza el 90 % del trabajo de fricción. No se modela intercambio por conducción con la herramienta.
-* Presión local positiva en compresión, p = −K ln(J)/J. No hay recorte de tensiones. Las opciones de mezcla MLS y proyección de incrementos volumétricos se conservan para ensayos descartados y están desactivadas en la campaña. Con proyección, el campo de salida se calcula con el soporte congelado al comienzo del paso y la nueva historia. No usar la auditoría de presión local para ese modo.
+* En la campaña original, presión local positiva en compresión, p = −K ln(J)/J. No hay recorte de tensiones. Las opciones de mezcla MLS y proyección de incrementos volumétricos se conservan para ensayos descartados y están desactivadas en la campaña. Con proyección, el campo de salida se calcula con el soporte congelado al comienzo del paso y la nueva historia. No usar la auditoría de presión local para ese modo.
 * [Visibilidad](Verificacion.md) mediante nodos coincidentes solo en soportes incompatibles. El PGS resuelve contacto unilateral y fricción de Coulomb. Se vuelve a comprobar el punto fijo sobre todas las restricciones tras el barrido completo. Si el residuo no baja de 10⁻⁹ m/s en 12 000 barridos, se resuelve el sistema acoplado por conjuntos activos y se repite la verificación. El cálculo se detiene si ambos métodos fallan. El límite de iteraciones aumenta respecto a la referencia y la tolerancia se mantiene.
 * `history.csv` contiene intervalos de hasta 100 pasos. Las fuerzas Fx y Fy sobre el material son medias por intervalo. Para la comparación se integran Fx y −Fy con el tiempo. El ancho de 1 mm hace coincidir los valores numéricos de N y N/mm. Se registran pmin y pmax en MPa al final del intervalo, y pLowAll y pHighAll acumulan extremos de todos los pasos. El defecto bruto incluye la pérdida por transferencias y proyecciones. El cierre contable se informa por separado.
 * `sNNNN.csv` conserva el orden material y las coordenadas de referencia. Posiciones en µm, velocidad en m/s, temperatura en K, p y q en MPa. Las líneas VIS del registro acumulan incidencias de pares por nodo y pesos separados. Los binarios de estado son volcados nativos para auditoría con la misma ABI. No se deben intercambiar con otras versiones.

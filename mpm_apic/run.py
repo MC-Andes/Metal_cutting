@@ -42,6 +42,27 @@ def check_inputs():
         result[case] = args
     if set(result) != {"VV25","VVvis","VVmid","VVgrid","VVphase","VVmu","V0123","V0124","V0125"}:
         raise ValueError("Incomplete campaign")
+    # The new formulation starts from the same reference geometry, dp and mass.
+    bulk = {"W0123":"V0123", "W0124":"V0124", "W0125":"V0125", "W25":"VV25",
+            "Wsoft":"V0124", "Wdt":"V0124", "Wphase":"V0124", "Xc0":"V0124"}
+    remaining = set(bulk)
+    for row in (ROOT/"bulk_cases.txt").read_text().splitlines():
+        case, *args = row.split()
+        if case not in remaining:
+            raise ValueError(row)
+        remaining.remove(case)
+        expected = list(map(float, result[bulk[case]]))
+        expected[0:2] = [25, 2]
+        if case == "Wdt":
+            expected[4], expected[9] = .16, 400
+        if case == "Wphase":
+            expected[7], expected[9] = .5, 600
+        controls = [0,2,0] if case == "Xc0" else [5,2,.5 if case=="Wsoft" else 1]
+        if list(map(float,args)) != expected + controls:
+            raise ValueError(row)
+        result[case] = args
+    if remaining:
+        raise ValueError(remaining)
     return result
 
 

@@ -1,7 +1,7 @@
 #!/bin/bash
 #SBATCH --job-name=mpm-chip
 #SBATCH --partition=short
-#SBATCH --time=04:25:00
+#SBATCH --time=06:00:00
 #SBATCH --cpus-per-task=1
 #SBATCH --mem=2G
 #SBATCH --no-requeue

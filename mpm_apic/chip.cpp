@@ -10,6 +10,8 @@ using namespace std;
 constexpr double um=1e-6,L=1500*um,H=600*um,depth=100*um,width=1e-3;
 double V=25./60.,rad=25*um,rakeDeg=10,reliefDeg=7,mls=0;
 bool visibility=false;
+double mobility=0, storage=0;
+int orderHP=2;
 struct Vec {
  double x=0,y=0;
  Vec operator+(Vec b)const{return {x+b.x,y+b.y};}
@@ -40,6 +42,10 @@ struct Sim {
  double h,dp,S,mu,dt,m,vol,cfl,off,blend,origin,dxout;
  int nx,ny,base;vector<Node> g;vector<Pt>P;vector<Stencil>w;vector<Hit>hits;
  Ledger z;double t=0,minGap=1,minTemp=1e5,maxSlip=0,peak=0,mxerr=0,excess=0;int step=0,maxit=0;double pLo=0,pHi=0;
+ double relocation=0,volumeNet=0,volumeRoundoff=0;
+ double maxEta=0,rawLo=0,rawHi=0,accumulated=0;
+ int transfers=0;
+ vector<double> filterIn;
  ofstream hist,frames;
  Sim(double hu,double ppc,double scale,double fric,double courant,double offset,double avg,double phase,double spacing):
  h(hu*um),dp(h/ppc),S(scale),mu(fric),cfl(courant),off(offset*dp),blend(avg),origin(phase*h),dxout(spacing*um){
@@ -55,7 +61,7 @@ struct Sim {
   w.resize(9*P.size());vol=dp*dp*width;m=vol*rho*S*S;
   dt=cfl*h*S/sqrt((K+4*G/3)/rho);
   cout<<setprecision(12)<<"N "<<P.size()<<" dt "<<dt<<" steps/10um "<<10*um/(V*dt)<<" mass "<<m*P.size()<<"\n";
-  hist.open("history.csv");hist<<setprecision(14)<<"step,t,u,dt,Fx,Fy,W,Kin,elastic,plastic,heat,friction,defect,momentum,minGap,maxIter,errV,maxT,maxAlpha,pmin,pmax,minJ,maxJ,count,slip,lossN,peakV,p2g,g2p,projection,clamp,workInt,dtDiss,delta,frMin,minT,nodal,closure,pLowAll,pHighAll\n";
+  hist.open("history.csv");hist<<setprecision(14)<<"step,t,u,dt,Fx,Fy,W,Kin,elastic,plastic,heat,friction,defect,momentum,minGap,maxIter,errV,maxT,maxAlpha,pmin,pmax,minJ,maxJ,count,slip,lossN,peakV,p2g,g2p,projection,clamp,workInt,dtDiss,delta,frMin,minT,nodal,closure,pLowAll,pHighAll,volLoss,etaNet,etaNetMax,volSteps,maxEta,rawLow,rawHigh\n";
   frames.open("frames.csv"); frames<<setprecision(16)<<"frame,t,u\n";
  }
 
@@ -199,6 +205,49 @@ struct Sim {
   Vec v;auto *b=&w[9*p];for(int k=0;k<9;k++)v.add(g[b[k].j].v,b[k].w);return v;
  }
 #include "contact.hpp"
+ // W maps nodes to particles. S=W diag(W^T 1)^-1 W^T is symmetric
+ // and doubly stochastic on equal reference volumes. Use the same split
+ // DOFs as momentum and thermal diffusion, including full mass on clamps.
+ void highPass(vector<double>& a){
+  for(int j:active)g[j].p=0;
+  for(int i=0;i<int(P.size());i++){
+   auto *b=&w[i*9];
+   for(int k=0;k<9;k++)g[b[k].j].p+=a[i]*b[k].w;
+  }
+  for(int j:active)g[j].p/=g[j].m;
+  for(int i=0;i<int(P.size());i++){
+   auto *b=&w[i*9];double sm=0;
+   for(int k=0;k<9;k++)sm+=b[k].w*g[b[k].j].p;
+   a[i]-=sm;
+  }
+ }
+ // eta is an internal volumetric mode, never a replacement for J.
+ // psi/K = ((log J + eta)^2 + storage*eta^2)/2.
+ // Advance eta with the negative gradient of psi at fixed motion.
+ double bulkExtra(const Pt& p)const{
+  return K*p.eta*(p.logJ+.5*(1+storage)*p.eta);
+ }
+ void relaxBulk(double lambda){
+  if(!(lambda>0 && lambda*(1+storage)<=.24))throw runtime_error("bulk stability");
+  filterIn.resize(P.size());
+  for(size_t i=0;i<P.size();i++)filterIn[i]=P[i].logJ+(1+storage)*P[i].eta;
+  for(int r=0;r<orderHP;r++)highPass(filterIn);
+  double delta=0,net=0;
+  for(size_t i=0;i<P.size();i++){
+   auto &p=P[i];
+   const double change=-lambda*filterIn[i];
+   delta+=K*change*(p.logJ+(1+storage)*(p.eta+.5*change));
+   p.eta+=change;
+   net+=change;
+   maxEta=max(maxEta,abs(p.eta));
+   p.ptau=K*(p.logJ+p.eta);
+   const double pressure=-p.ptau/p.a.J;
+   pLo=min(pLo,pressure);pHi=max(pHi,pressure);
+  }
+  if(!isfinite(delta) || delta*vol>1e-14 || abs(net)>1e-12*P.size())throw runtime_error("bulk invariant");
+  volumeNet+=net;volumeRoundoff=max(volumeRoundoff,abs(net));
+  relocation-=delta*vol;transfers++;
+ }
  void solve(double d){
   for(int j:active)g[j]=Node{};
   active.clear();hits.clear();
@@ -211,7 +260,7 @@ struct Sim {
     auto &e=b[k];auto &n=g[e.j];
     pressure+=e.w*n.p;
    }
-   double corr=blend*(pressure-(a.xx+a.yy+a.zz)/3);
+   double corr=blend?blend*(pressure-(a.xx+a.yy+a.zz)/3):K*p.eta;
    for(int k=0;k<9;k++){
     auto &e=b[k];auto &n=g[e.j];
     n.f.x-=((a.xx+corr)*e.gx+a.xy*e.gy);
@@ -305,7 +354,9 @@ struct Sim {
     const double dl=p.logJ-prev;
     for(int k=0;k<9;k++)g[b[k].j].heat+=b[k].w*dl;
    }else {
-    p.ptau=K*p.logJ;
+    p.ptau=K*(p.logJ+p.eta);
+    double raw=-K*p.logJ/p.a.J;
+    rawLo=min(rawLo,raw);rawHi=max(rawHi,raw);
     double pr=-p.ptau/p.a.J;
     pLo=min(pLo,pr);pHi=max(pHi,pr);
    }
@@ -333,6 +384,14 @@ struct Sim {
     pLo=min(pLo,pr);pHi=max(pHi,pr);
    }
   }
+  if(mobility>0){
+   const double rate=mobility*V/h;
+   int stride=max(1,min(16,int(.2/((1+storage)*rate*d))));
+   accumulated+=rate*d;
+   if(step%stride==0 || accumulated>=.18/(1+storage)){
+    relaxBulk(accumulated);accumulated=0;
+   }
+  }
   z.p2g+=.5*m*(km0-kg0);z.g2p+=.5*m*(kg1-km1);
  }
  void dump(int frame){
@@ -348,9 +407,9 @@ struct Sim {
    char path[80];snprintf(path,sizeof(path),"state%04d.bin",frame);
    ofstream out(path,ios::binary);
    auto write=[&](auto &v){out.write(reinterpret_cast<const char*>(&v),sizeof(v));};
-   const unsigned long long magic=0x4348495056563031ULL,sz=P.size();
+   const unsigned long long magic=0x4348495056563033ULL,sz=P.size();
    write(magic);write(sz);write(t);write(step);write(z);write(minTemp);write(pLo);write(pHi);
-   write(visPairs);write(visResidual);write(visSplits);write(visExtra);write(visSteps);write(visBlocked);write(visCollateral);
+   write(maxEta);write(rawLo);write(rawHi);write(accumulated);write(relocation);write(volumeNet);write(volumeRoundoff);write(transfers);write(visPairs);write(visResidual);write(visSplits);write(visExtra);write(visSteps);write(visBlocked);write(visCollateral);
    out.write(reinterpret_cast<const char*>(P.data()),sizeof(Pt)*P.size());out.close();
    if(!out)throw runtime_error("state write");
   }
@@ -371,14 +430,14 @@ struct Sim {
     if((s+1)%100==0 || s+1==ns || step==1){
      Vec mom;double ke=0,ee=0,wp=0,heat=0,mt=0,ma=0,mn=1e20,mx=-1e20,j0=1e10,j1=0;int nc=0;
      for(auto &p:P){
-      Mat &a=p.a;mom.add(p.v,m);ke+=.5*m*(p.v.norm2()+h*h/4*(p.Cx.norm2()+p.Cy.norm2()));ee+=vol*a.ee;wp+=vol*a.wp;heat+=vol*rho*cp*(a.T-Tr);
+      Mat &a=p.a;mom.add(p.v,m);ke+=.5*m*(p.v.norm2()+h*h/4*(p.Cx.norm2()+p.Cy.norm2()));ee+=vol*(a.ee+(blend?0:bulkExtra(p)));wp+=vol*a.wp;heat+=vol*rho*cp*(a.T-Tr);
       double pr=-p.ptau/a.J;mx=max(pr,mx);mn=min(pr,mn);
       ma=max(ma,a.alpha);mt=max(mt,a.T);j0=min(j0,a.J);j1=max(j1,a.J);nc+=p.contact;
      }
      double defect=ke+ee+wp*(1-::beta)+heat+.1*z.fr-z.work;
      double dpres=sqrt((mom-z.tool-z.support).norm2());
      auto force=(z.tool-last)*(1/(t-then));last=z.tool;then=t;
-     hist<<step<<','<<t<<','<<t*V/um<<','<<d<<','<<force.x<<','<<force.y<<','<<z.work<<','<<ke<<','<<ee<<','<<wp<<','<<heat<<','<<z.fr<<','<<defect<<','<<dpres<<','<<minGap/um<<','<<maxit<<','<<max(mxerr,excess)<<','<<mt<<','<<ma<<','<<mn/1e6<<','<<mx/1e6<<','<<j0<<','<<j1<<','<<nc<<','<<maxSlip<<','<<z.loss<<','<<sqrt(peak)<<','<<z.p2g<<','<<z.g2p<<','<<z.projection<<','<<z.clamp<<','<<z.workInt<<','<<z.dtDiss<<','<<ee+wp-z.workInt<<','<<z.frMin<<','<<minTemp<<','<<z.nodal<<','<<defect-(ee+wp-z.workInt-z.p2g-z.g2p-z.loss-z.nodal)<<','<<pLo/1e6<<','<<pHi/1e6<<"\n";
+     hist<<step<<','<<t<<','<<t*V/um<<','<<d<<','<<force.x<<','<<force.y<<','<<z.work<<','<<ke<<','<<ee<<','<<wp<<','<<heat<<','<<z.fr<<','<<defect<<','<<dpres<<','<<minGap/um<<','<<maxit<<','<<max(mxerr,excess)<<','<<mt<<','<<ma<<','<<mn/1e6<<','<<mx/1e6<<','<<j0<<','<<j1<<','<<nc<<','<<maxSlip<<','<<z.loss<<','<<sqrt(peak)<<','<<z.p2g<<','<<z.g2p<<','<<z.projection<<','<<z.clamp<<','<<z.workInt<<','<<z.dtDiss<<','<<ee+wp-z.workInt<<','<<z.frMin<<','<<minTemp<<','<<z.nodal<<','<<defect-(ee+wp-z.workInt-z.p2g-z.g2p-z.loss-z.nodal)<<','<<pLo/1e6<<','<<pHi/1e6<<','<<relocation<<','<<volumeNet<<','<<volumeRoundoff<<','<<transfers<<','<<maxEta<<','<<rawLo*1e-6<<','<<rawHi*1e-6<<"\n";
      if(s+1==ns)cout<<step<<" u "<<t*V/um<<" T "<<mt<<" alpha "<<ma<<" J "<<j0<<" Fx "<<force.x<<" err "<<defect/z.work<<" gap "<<minGap/um<<" vErr "<<max(mxerr,excess)<<endl;
      maxSlip=0;maxit=0;peak=0;mxerr=0;excess=0;minGap=1;
     }
@@ -389,7 +448,12 @@ struct Sim {
 };
 #ifndef CHIP_TEST
 int main(int argc,char**argv){
- if(argc!=16)return 2;
+ if(argc!=19 && argc!=16)return 2;
+ if(argc==19){
+ storage=stod(argv[18]);if(!(storage>=0 && isfinite(storage)))return 2;
+ mobility=stod(argv[16]);orderHP=stoi(argv[17]);
+ if(!(mobility>=0 && isfinite(mobility) && orderHP>=1 && orderHP<=6 && atof(argv[7])==0))return 2;
+ }
  V=atof(argv[11])/60.;rad=atof(argv[12])*um;rakeDeg=atof(argv[13]);mls=atof(argv[14]);visibility=atoi(argv[15]);
  if(!(V>0 && rad>0 && mls>=0 && mls<=1 && rakeDeg>=0 && rakeDeg<45))return 2;
  try{

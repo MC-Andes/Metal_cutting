@@ -24,7 +24,9 @@ def audit(folder,out):
     path=folder/'inputs'
     fields=path.read_text().split()
     h,pp,S,mu,cfl,offset,avg,phase,spacing,target=map(float,fields[:10])
-    if avg!=0:raise ValueError('Solo presión local')
+    if avg!=0:raise ValueError("Unsupported projected increment")
+    if len(fields) not in (10,15,18): raise ValueError("Unknown simulation mode")
+    H=float(fields[17]) if len(fields)==18 else 0.
     speed,R,angle=map(float,fields[10:13]) if len(fields)>=13 else (25.,25.,10.)
     V=speed/60
     D=h/pp
@@ -36,6 +38,10 @@ def audit(folder,out):
             if p.name in manifest:assert manifest[p.name]==sha(p),p
     f=read(folder/'frames.csv')
     r=read(folder/'history.csv')
+    if len(fields)==18:
+        assert np.min(np.diff(r["volLoss"],prepend=0.)) >= -1e-14
+        assert maxabs(r["etaNet"])<1e-8 and maxabs(r["etaNetMax"])<1e-10
+        if float(fields[15])==0:assert maxabs(r["maxEta"])==0
     assert np.all(np.diff(r['step'])>0) and np.all(np.diff(f['t'])>0)
     assert maxabs(r['t']*(V*1e6)-r['u'])<1.e-8
     rows=[];labels=None
@@ -64,7 +70,12 @@ def audit(folder,out):
         i=np.argmin(abs(r['t']-t));assert abs(r['t'][i]-t)<1e-14
         x,y,j,T=p['x'],p['y'],p['J'],p['T']
         assert np.min(j)>0 and 0<np.min(T)<=np.max(T)<1733.
-        EE=vol*np.sum(K*.5*np.log(j)**2+(1e6*p['q']*j)**2/(6*G))
+        eta=p["eta"] if len(fields)==18 else np.zeros_like(j)
+        if len(fields)==18:
+            assert maxabs(p["p_local"]*1e6+K*np.log(j)/j)<5
+            assert abs(eta.sum())<1.e-8
+            assert maxabs(eta) <= r["maxEta"][i]+1e-9
+        EE=vol*np.sum(K*.5*((np.log(j)+eta)**2+H*eta**2)+(1e6*p['q']*j)**2/(6*G))
         Q=vol*rho*cp*np.sum(T-T0)
         Qext=Q-beta*r['plastic'][i]-.9*r['friction'][i]
         transl=.5*m*np.sum(p['vx']**2+p['vy']**2)
@@ -79,7 +90,7 @@ def audit(folder,out):
         row=dict(frame=int(idx),advance_um=u,Eel_J=EE,Eel_diff_J=EE-r['elastic'][i],heat_J=Q,heat_diff_J=Q-r['heat'][i],
           heat_balance_J=Qext,Kin_trans_J=transl,Kin_affine_inferred_J=kinetic-transl,
           work_J=work[i],work_diff_J=work[i]-r['W'][i],defect_J=defect,defect_diff_J=defect-r['defect'][i],
-          pressure_error_Pa=maxabs(p['p']*1e6+K*np.log(j)/j),min_gap_um=np.min(d),max_active_gap_um=maxabs(d[active]) if active.any() else 0,
+          pressure_error_Pa=maxabs(p['p']*1e6+K*(np.log(j)+eta)/j),min_gap_um=np.min(d),max_active_gap_um=maxabs(d[active]) if active.any() else 0,
           bottom_displ_um=np.max(np.hypot(x[bottom]-p['X'][bottom],y[bottom]-p['Y'][bottom])),
           volume_change_frac=j.mean()-1)
         rows.append(row)
@@ -100,6 +111,12 @@ def audit(folder,out):
         min_T_K=np.min(r['minT']) if 'minT' in r else None,
         max_error={name:maxabs([row[name] for row in rows]) for name in ['Eel_diff_J','heat_diff_J','heat_balance_J','work_diff_J','defect_diff_J','pressure_error_Pa','max_active_gap_um']},
         max_bottom_displ_um=max(row['bottom_displ_um'] for row in rows),max_volume_change=maxabs([row['volume_change_frac'] for row in rows]))
+    if len(fields)==18:
+        summary.update(volume_loss_J=r["volLoss"][k],volume_loss_fraction=r["volLoss"][k]/e,
+            eta_net_max=maxabs(r["etaNet"]),max_eta=r["maxEta"][k],
+            p_low_all_MPa=r["pLowAll"][k],p_high_all_MPa=r["pHighAll"][k],
+            raw_low_MPa=r["rawLow"][k],raw_high_MPa=r["rawHigh"][k],
+            remaining_delta_fraction=(r["delta"][k]+r["volLoss"][k])/e)
     if 'p2g' in r:
         summary.update({name+'_fraction':r[name][k]/e for name in ('p2g','g2p','lossN','delta')})
         inferred=r['delta']-r['defect']-r['p2g']-r['g2p']-r['lossN']

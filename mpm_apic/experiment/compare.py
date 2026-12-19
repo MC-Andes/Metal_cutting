@@ -7,21 +7,22 @@ def records(path):
     with path.open(newline="") as f:
         return list(csv.DictReader(f))
 
-def comparison(stats,fields,refs):
+def comparison(stats,fields,refs,bulk=False):
     cases={r["case"]:r for r in records(stats)}
     chips={r["case"]:r for r in records(fields)}
     result=[]
     for row in records(refs):
         test=row["test_id"]
-        model=cases[test]
+        case="W"+test[1:] if bulk else test
+        model=cases[case]
         if float(model["S"])!=1 or float(model["end_um"])!=1000 or float(model["span_um"])!=100:
             raise ValueError("Expected the 900-1000 um interval and physical mass")
         if float(model["mu"])!=.35 or int(model["vis"])!=1 or row["force_status"]!="ok":
             raise ValueError(test)
-        chip=chips[test]
+        chip=chips[case]
         if float(chip["u"])!=1000:
             raise ValueError("Incomplete chip path")
-        r={"case":test,"radius_um":float(row["edge_radius_um"])}
+        r={"case":case,"radius_um":float(row["edge_radius_um"])}
         for key in ("Fc","Ff"):
             ref=float(row[key+"_N_per_mm"])
             value=float(model[key])
@@ -39,8 +40,9 @@ if __name__=="__main__":
     ap.add_argument("stats",type=Path)
     ap.add_argument("fields",type=Path)
     ap.add_argument("output",type=Path)
+    ap.add_argument("--bulk", action="store_true",help="Use W0123, W0124 and W0125")
     args=ap.parse_args()
-    rows=comparison(args.stats,args.fields,Path(__file__).parent/"ck45_30mmin.csv")
+    rows=comparison(args.stats,args.fields,Path(__file__).parent/"ck45_30mmin.csv",args.bulk)
     with args.output.open("w",newline="") as f:
         w=csv.DictWriter(f,fieldnames=list(rows[0]),lineterminator="\n")
         w.writeheader();w.writerows(rows)
