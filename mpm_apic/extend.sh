@@ -15,7 +15,16 @@ if (( ${#args[@]}!=21 && ${#args[@]}!=24 ));then exit 2;fi
 if (( args[19]>0 ));then
  (cd "${args[20]}" && grep "  state$(printf '%04d' "${args[19]}").bin$" estados.sha256|sha256sum -c -)
 fi
-g++ -std=c++17 -O3 -march=native -ffp-contract=off -fno-math-errno -Wall chip.cpp -o chip
+flags=()
+if [[ -f material ]];then
+ case "$(cat material)" in
+  T9) flags=(-DCK45_T9);;
+  proxy) ;;
+  *) exit 2;;
+ esac
+fi
+echo "optional flags ${flags[*]}"
+g++ "${flags[@]}" -std=c++17 -O3 -march=native -ffp-contract=off -fno-math-errno -Wall chip.cpp -o chip
 time ./chip "${args[@]}"
 sha256sum state*.bin >estados.sha256
 sha256sum *.csv inputs > sha256

@@ -4,6 +4,15 @@
 #include <stdexcept>
 // SI. 3-D elastic left Cauchy-Green tensor with plane strain kinematics.
 constexpr double rho=7870.,cp=486.,G=205e9/(2*1.29),K=205e9/(3*.42),Tr=293.15,Tm=1733.,beta=.9;
+// Klippel et al. (2024), table 9, quasistatic fit only. The thermal
+// exponent m=1 and Tm are still proxies. No change in the default law.
+namespace jc {
+#ifdef CK45_T9
+constexpr double A=392e6,B=735e6,n=.304,C=.01,ref=.002;
+#else
+constexpr double A=553.1e6,B=600.8e6,n=.234,C=.0134,ref=1.;
+#endif
+}
 struct Mat {
  double bxx=1,byy=1,bxy=0,bzz=1,J=1,T=Tr,alpha=0,wp=0,xx=0,yy=0,xy=0,zz=0,q=0,ee=0;
  void step(double a,double b,double c,double d,double dt){
@@ -17,14 +26,14 @@ struct Mat {
   const double ex=mean-L/3+s*D,ey=mean-L/3-s*D,ez=Z-L/3,exy=s*R;
   xx=2*G*ex; yy=2*G*ey; zz=2*G*ez; xy=2*G*exy;
   q=std::sqrt(1.5*(xx*xx+yy*yy+zz*zz+2*xy*xy));
-  if(q>J*553.1e6*std::min(1.,(Tm-T)/(Tm-Tr))){
+  if(q>J*jc::A*std::min(1.,(Tm-T)/(Tm-Tr))){
    auto fun=[&](double u,double &deriv){
     double w=alpha+u, sq=q-3*G*u;
-    double h=600.8e6*std::pow(w,.234), hard=553.1e6+h;
-    double rate=u>dt?1+.0134*std::log(u/dt):1.;
+    double h=jc::B*std::pow(w,jc::n), hard=jc::A+h;
+    double rate=u>dt*jc::ref?1+jc::C*std::log(u/(dt*jc::ref)):1.;
     double tf=(Tm-T-beta*sq*u/(rho*cp))/(Tm-Tr);
     bool warm=tf<1;tf=std::min(tf,1.);
-    double dr=u>dt?.0134/u:0,dh=w>0?.234*h/w:0;
+    double dr=u>dt*jc::ref?jc::C/u:0,dh=w>0?jc::n*h/w:0;
     deriv=3*G+J*((dh*rate+hard*dr)*tf-double(warm)*hard*rate*beta*(sq-3*G*u)/(rho*cp*(Tm-Tr)));
     return sq-J*hard*rate*tf;
    };
@@ -33,7 +42,7 @@ struct Mat {
     double lo=0,hi=q/(3*G),u=res/der;
     if(!(u>lo&&u<hi))u=.5*hi;
     {
-     double hmax=(553.1e6+600.8e6*std::pow(alpha+hi,.234))*(1+.0134*std::log(std::max(1.,hi/dt)));
+     double hmax=(jc::A+jc::B*std::pow(alpha+hi,jc::n))*(1+jc::C*std::log(std::max(1.,hi/(dt*jc::ref))));
      if(J*hmax*beta*q>=3*G*rho*cp*(Tm-Tr))throw std::runtime_error("uniqueness");
     }
     for(int k=0;;k++){

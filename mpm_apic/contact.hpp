@@ -36,9 +36,22 @@ double directContact(double d){
   }
  }
  vector<vector<int>> queue{seed};
+ if(shearLimit>0){
+  // When PGS has no useful initial impulse, also try the local return
+  // on the free field. It is only a predictor. Certify against all hits.
+  vector<int> pred(N);
+  for(int i=0;i<N;i++){
+   auto &r=hits[i];
+   double jn=max(0.,-double(vel[2*i])/r.D);
+   double jt=-double(vel[2*i+1])/r.D;
+   int slip=mu*jn>=r.cap?3:2;
+   pred[i]=!jn?0:abs(jt)>min(r.cap,mu*jn)?(jt<0?-slip:slip):1;
+  }
+  if(pred!=seed)queue.push_back(pred);
+ }
  auto enqueue=[&](const vector<int>& state,int i,int next){
   vector<int> v=state;v[i]=next;
-  if(queue.size()<2048 && find(queue.begin(),queue.end(),v)==queue.end())queue.push_back(v);
+  if(queue.size()<(shearLimit>0?8192u:2048u) && find(queue.begin(),queue.end(),v)==queue.end())queue.push_back(v);
  };
  for(size_t trial=0;trial<queue.size();trial++){
   const auto state=queue[trial];

@@ -25,8 +25,8 @@ def audit(folder,out):
     fields=path.read_text().split()
     h,pp,S,mu,cfl,offset,avg,phase,spacing,target=map(float,fields[:10])
     if avg!=0:raise ValueError("Unsupported projected increment")
-    if len(fields) not in (10,15,18): raise ValueError("Unknown simulation mode")
-    H=float(fields[17]) if len(fields)==18 else 0.
+    if len(fields) not in (10,15,18,21,24): raise ValueError("Unknown simulation mode")
+    H=float(fields[17]) if len(fields)>=18 else 0.
     speed,R,angle=map(float,fields[10:13]) if len(fields)>=13 else (25.,25.,10.)
     V=speed/60
     D=h/pp
@@ -38,7 +38,7 @@ def audit(folder,out):
             if p.name in manifest:assert manifest[p.name]==sha(p),p
     f=read(folder/'frames.csv')
     r=read(folder/'history.csv')
-    if len(fields)==18:
+    if len(fields)>=18:
         assert np.min(np.diff(r["volLoss"],prepend=0.)) >= -1e-14
         assert maxabs(r["etaNet"])<1e-8 and maxabs(r["etaNetMax"])<1e-10
         if float(fields[15])==0:assert maxabs(r["maxEta"])==0
@@ -59,7 +59,7 @@ def audit(folder,out):
             assert maxabs(labels[:,0]-D*(.5+np.arange(len(labels))%px))<1.e-7
             assert maxabs(labels[:,1]-D*(.5+np.arange(len(labels))//px))<1.e-7
             # Dimensiones prescritas. Los CSV redondean la posición a 12 cifras.
-            target_L=2400. if folder.name.startswith('G') else 1500.
+            target_L=float(fields[18]) if len(fields)>=21 else (2400. if folder.name.startswith('G') else 1500.)
             assert abs(length-target_L)<1e-7
             length,height=target_L,600.
             assert abs(len(labels)*vol*rho-length*height*1e-12*1.e-3*rho)<1e-17
@@ -70,8 +70,8 @@ def audit(folder,out):
         i=np.argmin(abs(r['t']-t));assert abs(r['t'][i]-t)<1e-14
         x,y,j,T=p['x'],p['y'],p['J'],p['T']
         assert np.min(j)>0 and 0<np.min(T)<=np.max(T)<1733.
-        eta=p["eta"] if len(fields)==18 else np.zeros_like(j)
-        if len(fields)==18:
+        eta=p["eta"] if len(fields)>=18 else np.zeros_like(j)
+        if len(fields)>=18:
             assert maxabs(p["p_local"]*1e6+K*np.log(j)/j)<5
             assert abs(eta.sum())<1.e-8
             assert maxabs(eta) <= r["maxEta"][i]+1e-9
@@ -111,7 +111,7 @@ def audit(folder,out):
         min_T_K=np.min(r['minT']) if 'minT' in r else None,
         max_error={name:maxabs([row[name] for row in rows]) for name in ['Eel_diff_J','heat_diff_J','heat_balance_J','work_diff_J','defect_diff_J','pressure_error_Pa','max_active_gap_um']},
         max_bottom_displ_um=max(row['bottom_displ_um'] for row in rows),max_volume_change=maxabs([row['volume_change_frac'] for row in rows]))
-    if len(fields)==18:
+    if len(fields)>=18:
         summary.update(volume_loss_J=r["volLoss"][k],volume_loss_fraction=r["volLoss"][k]/e,
             eta_net_max=maxabs(r["etaNet"]),max_eta=r["maxEta"][k],
             p_low_all_MPa=r["pLowAll"][k],p_high_all_MPa=r["pHighAll"][k],

@@ -315,7 +315,7 @@ struct Sim {
    if(shearLimit){
     // Reference-rate shear yield estimate at the current plastic strain
     // and temperature. Tributary length dp per contact in plane strain.
-    const double yield=(553.1e6+600.8e6*pow(q.a.alpha,.234))*min(1.,(Tm-q.a.T)/(Tm-Tr));
+    const double yield=(jc::A+jc::B*pow(q.a.alpha,jc::n))*min(1.,(Tm-q.a.T)/(Tm-Tr));
     hits.back().cap=shearLimit*yield*dp*width*d/(sqrt(3.)*m);
    }
   }
@@ -491,6 +491,9 @@ struct Sim {
 };
 #ifndef CHIP_TEST
 int main(int argc,char**argv){
+#ifdef CK45_T9
+ if(argc!=25 || stoi(argv[20])!=0)return 2;
+#endif
  if(argc!=25 && argc!=22 && argc!=19 && argc!=16)return 2;
  int start=0;string src;
  if(argc==25){

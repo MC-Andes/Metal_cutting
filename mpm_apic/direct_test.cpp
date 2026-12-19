@@ -3,8 +3,8 @@
 #include <cassert>
 int main(){
  double worst=0,momentum=0;int tests=0;
- for(int vv:{0,1})for(double mf:{0.,.35,.5})for(double off:{0.,.5}){
-  visibility=vv;
+ for(double cap:{0.,.04,1.})for(int vv:{0,1})for(double mf:{0.,.35,.5})for(double off:{0.,.5}){
+  visibility=vv;shearLimit=cap;
   Sim s(25,2,1,mf,.32,off,0,.24,10.);
   s.P.clear();s.t=500*um/V;
   Vec x0={V*s.t-rad,H-depth+rad};
@@ -23,9 +23,9 @@ int main(){
    const auto &r=s.hits[k],&a=ref[k];
    auto v=s.interp(r.p)-Vec{V,0};
    double vn=v.dot(r.n)+r.gap/s.dt,vt=v.dot(r.t);
-   assert(r.jn>=0 && abs(r.jt)<=mf*r.jn);
+   assert(r.jn>=0 && abs(r.jt)<=min(r.cap,mf*r.jn));
    assert(vn>=-1e-9 && (r.jn==0 || abs(vn)<1e-9));
-   assert(abs(vt*r.jt+mf*r.jn*abs(vt))*r.D<1e-9);
+   assert(abs(vt*r.jt+min(r.cap,mf*r.jn)*abs(vt))*r.D<1e-9);
    now.add(r.n,r.jn);now.add(r.t,r.jt);orig.add(a.n,a.jn);orig.add(a.t,a.jt);
   }
   worst=max(worst,sqrt(r2));momentum=max(momentum,sqrt((now-orig).norm2()/orig.norm2()));tests++;
