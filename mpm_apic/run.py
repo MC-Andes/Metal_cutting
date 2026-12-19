@@ -84,7 +84,7 @@ def main():
         if opt.slurm:
             parser.error("--smoke uses a local compiler")
     dest.mkdir(parents=True, exist_ok=False)
-    for src in ("chip.cpp", "mat.hpp", "contact.hpp", "restart.hpp", "run.sh"):
+    for src in ("chip.cpp", "mat.hpp", "contact.hpp", "waves.hpp", "restart.hpp", "run.sh"):
         shutil.copy2(ROOT/src, dest)
     (dest/"inputs").write_text(" ".join(args)+"\n")
     if opt.slurm:

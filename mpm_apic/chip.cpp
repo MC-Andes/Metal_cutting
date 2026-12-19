@@ -11,6 +11,10 @@ constexpr double um=1e-6,H=600*um,depth=100*um,width=1e-3;
 double L=1500*um;
 double V=25./60.,rad=25*um,rakeDeg=10,reliefDeg=7,mls=0;
 bool visibility=false;
+// All optional controls are disabled in the baseline.
+double gradDiv=0, shearLimit=0;
+int sweep=0;
+bool instrument=false;
 double mobility=0, storage=0;
 int orderHP=2;
 struct Vec {
@@ -37,7 +41,7 @@ struct Pt {
  Vec X,x,v,Cx,Cy; Mat a;
  double eta=0,logJ=0,ptau=0,ph=0;bool contact=false;
 };
-struct Hit {int p; Vec n,t; double gap,D,jn=0,jt=0;};
+struct Hit {int p; Vec n,t; double gap,D,jn=0,jt=0,cap=1.e100;};
 struct Ledger{double work=0,fr=0,loss=0,err=0;Vec tool,support;double p2g=0,g2p=0,projection=0,clamp=0,workInt=0,dtDiss=0,delta=0,frMin=0,nodal=0;};
 struct Sim {
  double h,dp,S,mu,dt,m,vol,cfl,off,blend,origin,dxout;
@@ -153,7 +157,7 @@ struct Sim {
    visSave.clear();for(int a:visList)visSave.push_back(visLinks[a].group);
    auto right=cover(true);
    if(left.first!=right.first)throw runtime_error("nonminimal visibility partition");
-   if(left.second>=right.second)for(int a=0;a<int(visList.size());a++)visLinks[visList[a]].group=visSave[a];
+   if(sweep==-1 || (sweep==0 && left.second>=right.second))for(int a=0;a<int(visList.size());a++)visLinks[visList[a]].group=visSave[a];
    for(int a=0;a<int(visList.size());a++){
     auto &u=visLinks[visList[a]];
     for(int b=0;b<a;b++){
@@ -249,7 +253,13 @@ struct Sim {
   volumeNet+=net;volumeRoundoff=max(volumeRoundoff,abs(net));
   relocation-=delta*vol;transfers++;
  }
+#include "waves.hpp"
  void solve(double d){
+  const double visc=gradDiv*h*sqrt(rho*(K+4*G/3));
+  if(instrument){
+   rateStress.resize(P.size());
+   driving.resize(P.size());
+  }
   for(int j:active)g[j]=Node{};
   active.clear();hits.clear();
   for(int i=0;i<int(P.size());i++)stencil(i);
@@ -262,6 +272,19 @@ struct Sim {
     pressure+=e.w*n.p;
    }
    double corr=blend?blend*(pressure-(a.xx+a.yy+a.zz)/3):K*p.eta;
+   if(instrument){
+    double div=0;
+    if(gradDiv)for(int k=0;k<9;k++){
+     auto &e=b[k];if(e.j<5*nx)continue;
+     auto v=g[e.j].v;
+     div+=e.gx*v.x+e.gy*v.y;
+    }
+    double q=rateStress[i]=visc*div;
+    corr+=q;
+    double pr=driving[i]=-(p.ptau+q)/a.J;
+    peakDrive=max(peakDrive,pr);minDrive=min(minDrive,pr);
+    maxVisc=max(maxVisc,abs(q/a.J));
+   }
    for(int k=0;k<9;k++){
     auto &e=b[k];auto &n=g[e.j];
     n.f.x-=((a.xx+corr)*e.gx+a.xy*e.gy);
@@ -289,6 +312,12 @@ struct Sim {
    double D=0;auto *b=&w[9*i];for(int k=0;k<9;k++)D+=b[k].w*b[k].w*g[b[k].j].I;
    if(D<=0)throw runtime_error("contact on clamp");
    hits.push_back({i,n,{-n.y,n.x},gap,D});
+   if(shearLimit){
+    // Reference-rate shear yield estimate at the current plastic strain
+    // and temperature. Tributary length dp per contact in plane strain.
+    const double yield=(553.1e6+600.8e6*pow(q.a.alpha,.234))*min(1.,(Tm-q.a.T)/(Tm-Tr));
+    hits.back().cap=shearLimit*yield*dp*width*d/(sqrt(3.)*m);
+   }
   }
   const Vec U={V,0};
   int it=0;double err=0;
@@ -298,7 +327,7 @@ struct Sim {
     Hit &r=hits[(it%2)?hits.size()-1-l:l];
     Vec v=interp(r.p)-U;
     double jn=max(0.,r.jn-(v.dot(r.n)+r.gap/d)/r.D);
-    double jt=clamp(r.jt-v.dot(r.t)/r.D,-mu*jn,mu*jn);
+    double jt=clamp(r.jt-v.dot(r.t)/r.D,-min(r.cap,mu*jn),min(r.cap,mu*jn));
     Vec dj=r.n*(jn-r.jn)+r.t*(jt-r.jt);r.jn=jn;r.jt=jt;
     err=max(err,dj.norm2()*r.D*r.D);
     if(dj.norm2()>0){
@@ -309,7 +338,7 @@ struct Sim {
     for(auto &r:hits){
      Vec v=interp(r.p)-U;
      double jn=max(0.,r.jn-(v.dot(r.n)+r.gap/d)/r.D);
-     double jt=clamp(r.jt-v.dot(r.t)/r.D,-mu*jn,mu*jn);
+     double jt=clamp(r.jt-v.dot(r.t)/r.D,-min(r.cap,mu*jn),min(r.cap,mu*jn));
      err=max(err,((jn-r.jn)*(jn-r.jn)+(jt-r.jt)*(jt-r.jt))*r.D*r.D);
      if(r.jn>0)err=max(err,pow(v.dot(r.n)+r.gap/d,2));
     }
@@ -319,6 +348,7 @@ struct Sim {
   if(it==12000){err=directContact(d);it--;}
   maxit=max(maxit,it+1);mxerr=max(mxerr,sqrt(err));
   for(auto &r:hits)if(r.jn>0){
+   if(mu*r.jn>=r.cap && abs(r.jt)>=r.cap*(1-1e-8))limitCount++;
    auto &p=P[r.p];p.contact=true;Vec v=interp(r.p)-U;
    Vec I=(r.n*r.jn+r.t*r.jt)*m;
    z.tool=z.tool+I;z.work+=I.x*V;
@@ -341,6 +371,7 @@ struct Sim {
     auto &e=b[k];auto &n=g[e.j];
     v.add(n.v,e.w);A.add(n.v,e.gx);B.add(n.v,e.gy);C.add(n.v,e.w*e.x);D.add(n.v,e.w*e.y);dT+=gamma*(n.T-p.ph)*e.w;
    }
+   if(gradDiv)dampWork+=d*vol*rateStress[i]*(A.x+B.y);
    km0+=p.v.norm2()+.25*h*h*(p.Cx.norm2()+p.Cy.norm2());
    p.v=v;p.Cx=C*(4/(h*h));p.Cy=D*(4/(h*h));p.x.add(v,d);p.a.T+=dT;
    km1+=p.v.norm2()+.25*h*h*(p.Cx.norm2()+p.Cy.norm2());
@@ -423,15 +454,20 @@ struct Sim {
   if(frame)resume(src,frame);
   Vec last=z.tool;double then=t;
   dump(frame);
+  if(instrument)recordFrame(frame);
   if(frame)checkSnapshot(src,frame);
   double finish=target*um/V;
   while(t<finish){
    double next=min(finish,(frame+1)*dxout/V);double span=next-t;
    if(span<=1e-16){t=finish;break;}
    int ns=int(ceil(span/dt));double d=span/ns;
+   int baseFrame=frame/10*10;
+   bool trace=instrument && frame>=30 && frame<baseFrame+3 && frame+1<=target*um/dxout+1e-8;
+   if(trace && frame==baseFrame)sample(true);
    for(int s=0;s<ns;s++){
     solve(d);
     if(s+1==ns)t=next;
+    if(trace && (s+1)*500.0/ns >= samples-(frame-baseFrame)*500-.5*500.0/ns)sample(false);
     if((s+1)%100==0 || s+1==ns || step==1){
      Vec mom;double ke=0,ee=0,wp=0,heat=0,mt=0,ma=0,mn=1e20,mx=-1e20,j0=1e10,j1=0;int nc=0;
      for(auto &p:P){
@@ -447,18 +483,27 @@ struct Sim {
      maxSlip=0;maxit=0;peak=0;mxerr=0;excess=0;minGap=1;
     }
    }
+   if(trace && samples!=1+(frame+1-baseFrame)*500)throw runtime_error("trace count");
    dump(++frame);
+   if(instrument)recordFrame(frame);
   }
  }
 };
 #ifndef CHIP_TEST
 int main(int argc,char**argv){
- if(argc!=22 && argc!=19 && argc!=16)return 2;
+ if(argc!=25 && argc!=22 && argc!=19 && argc!=16)return 2;
  int start=0;string src;
- if(argc==22){
+ if(argc==25){
+  instrument=true;gradDiv=stod(argv[22]);sweep=stoi(argv[23]);shearLimit=stod(argv[24]);
+  if(!(gradDiv>=0 && gradDiv*stod(argv[5])<=.15 && sweep>=-1 && sweep<=1 &&
+       shearLimit>=0 && stod(argv[3])==1 && stod(argv[7])==0 &&
+       stod(argv[9])==10 && stoi(argv[15])==1))return 2;
+ }
+ if(argc>=22){
   L=stod(argv[19])*um;start=stoi(argv[20]);src=argv[21];
   if(!(L>0 && L<=.01 && start>=0 && start*stod(argv[9])<stod(argv[10])))return 2;
   if(start){
+   if(instrument && start%10)return 2;
    ifstream in(src+"/inputs");
    for(int i=1;i<=18;i++){
     double v=0;

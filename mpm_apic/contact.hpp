@@ -1,6 +1,6 @@
 // Included inside Sim. Fallback for stalled PGS. Enumerate nearby active
 // sets, solving the small Delassus problem and certifying on the grid.
-// State 0=open, 1=stick, +/-2=slip with jt=+/-mu*jn.
+// State 0=open, 1=stick, +/-2=Coulomb slip, +/-3=shear limit.
 unsigned long long directCount=0;
 double directContact(double d){
  const Vec U{V,0};
@@ -8,7 +8,8 @@ double directContact(double d){
  vector<int> seed(N);
  for(int i=0;i<N;i++){
   auto &r=hits[i];
-  seed[i]=r.jn<=0?0:(abs(r.jt)>=mu*r.jn?(r.jt<0?-2:2):1);
+  int slip=mu*r.jn>=r.cap?3:2;
+  seed[i]=r.jn<=0?0:(abs(r.jt)>=min(r.cap,mu*r.jn)?(r.jt<0?-slip:slip):1);
  }
  // Restore free grid velocities, respecting prescribed support velocities.
  auto reset=[&](){
@@ -46,6 +47,7 @@ double directContact(double d){
    int st=state[i];
    for(int k=2*i;k<=2*i+1;k++){
     if(st==0){B[k][k]=1;continue;}
+    if(k%2 && abs(st)==3){B[k][k]=1;B[k][M]=st>0?hits[i].cap:-hits[i].cap;continue;}
     if(k%2 && abs(st)==2){B[k][k]=1;B[k][k-1]=-mu*st/2;continue;}
     copy(A[k].begin(),A[k].end(),B[k].begin());B[k][M]=-vel[k];
    }
@@ -72,7 +74,7 @@ double directContact(double d){
   reset();
   for(int i=0;i<N;i++){
    auto &r=hits[i];r.jn=state[i]?double(sol[2*i]):0;
-   r.jt=!state[i]?0:(state[i]==1?double(sol[2*i+1]):(state[i]>0?mu:-mu)*r.jn);
+   r.jt=!state[i]?0:(state[i]==1?double(sol[2*i+1]):(state[i]>0?1.:-1.)*(abs(state[i])==3?r.cap:mu*r.jn));
    Vec J=r.n*r.jn+r.t*r.jt;
    for(int k=0;k<9;k++){
     auto &e=w[r.p*9+k];auto &n=g[e.j];n.v.add(J,e.w*n.I);
@@ -87,14 +89,17 @@ double directContact(double d){
    if(!state[i] && vn<0){
     enqueue(state,i,1);enqueue(state,i,vt>0?-2:2);enqueue(state,i,vt>0?2:-2);
    }
-   if(state[i]==1 && abs(r.jt)>mu*r.jn){
-    enqueue(state,i,r.jt<0?-2:2);ok=false;
+   if(state[i]==1 && abs(r.jt)>min(r.cap,mu*r.jn)){
+    int slip=mu*r.jn>=r.cap?3:2;
+    enqueue(state,i,r.jt<0?-slip:slip);ok=false;
    }
-   if(abs(state[i])==2 && state[i]*vt>0 && mu>0){
+   if(abs(state[i])==2 && mu*r.jn>r.cap){enqueue(state,i,state[i]>0?3:-3);ok=false;}
+   if(abs(state[i])==3 && mu*r.jn<r.cap){enqueue(state,i,state[i]>0?2:-2);ok=false;}
+   if(abs(state[i])>=2 && state[i]*vt>0 && mu>0){
     enqueue(state,i,1);enqueue(state,i,-state[i]);
    }
    double jn=max(0.,r.jn-vn/r.D);
-   double jt=clamp(r.jt-vt/r.D,-mu*jn,mu*jn);
+   double jt=clamp(r.jt-vt/r.D,-min(r.cap,mu*jn),min(r.cap,mu*jn));
    err=max(err,((jn-r.jn)*(jn-r.jn)+(jt-r.jt)*(jt-r.jt))*r.D*r.D);
    if(r.jn>0)err=max(err,vn*vn);
   }

@@ -9,9 +9,9 @@ set -eo pipefail
 module purge
 module load gcc/13.1.0
 date -u;hostname
-sha256sum chip.cpp contact.hpp mat.hpp restart.hpp
+sha256sum waves.hpp chip.cpp contact.hpp mat.hpp restart.hpp
 read -ra args <inputs
-if (( ${#args[@]}!=21 ));then exit 2;fi
+if (( ${#args[@]}!=21 && ${#args[@]}!=24 ));then exit 2;fi
 if (( args[19]>0 ));then
  (cd "${args[20]}" && grep "  state$(printf '%04d' "${args[19]}").bin$" estados.sha256|sha256sum -c -)
 fi
