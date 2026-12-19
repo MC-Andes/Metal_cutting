@@ -1,5 +1,7 @@
 # Corte ortogonal con MPM explícito
 
+[Desarrollo y salida de la viruta a 3,2 mm](results_developed/Informe.md) · [Reproducción de las simulaciones y del GIF](Desarrollo.md)
+
 [Resultados de volumen, presión y ensayos](results_bulk/Informe.md) · [Reproducción de la campaña W](Volumen.md)
 
 [Resultados anteriores de 1 mm y comparación con Klippel](results_1mm/Informe.md) · [Errores por ensayo](results_1mm/comparacion.csv) · [Controles a 400 µm](results_1mm/control400.csv)
