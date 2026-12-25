@@ -1,3 +1,4 @@
+"""Reparte la contribución de cada partícula entre caras próximas del filo."""
 from pathlib import Path
 import sys
 m=Path(sys.argv[1])

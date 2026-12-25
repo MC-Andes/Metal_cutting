@@ -9,7 +9,7 @@ set -eo pipefail
 module purge
 module load gcc/13.1.0
 date -u; hostname
-sha256sum chip.cpp mat.hpp contact.hpp
+sha256sum chip.cpp mat.hpp contact.hpp waves.hpp restart.hpp
 g++ -std=c++17 -march=native -O3 -fno-math-errno -ffp-contract=off -Wall chip.cpp -o chip
 echo "$@" > inputs
 time ./chip "$@"

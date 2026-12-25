@@ -1,5 +1,7 @@
 # Compatibilidad de volumen y estabilización de la presión
 
+Una variación pequeña de volumen puede producir un salto grande de presión. Para estudiarlo se compara cada punto con sus vecinos, se corrige la presión y se mide cuánta energía se pierde.
+
 La campaña W conserva las 5760 etiquetas y la separación inicial de 12,5 µm del modelo anterior. Se emplea h = 25 µm. Con cuatro centros iniciales por celda hay más puntos que muestrean cada modo de la malla. Para distinguir este efecto del cambio de ley volumétrica se compara W0124 con Xc0, en la misma malla y sin relajación. Los casos anteriores V0123 a V0125 usan h = 15,625 µm.
 
 ## Dos medidas de volumen
@@ -32,7 +34,7 @@ Como los autovalores de (I − S)^k están en [0,1], ΔE es no positiva para λ(
 
 ## Casos con masa física
 
-El [manifiesto adicional](bulk_cases.txt) añade M, k y H tras los parámetros de la [campaña original](campaign.txt). En la línea principal M = 5, k = 2 y H = 1. Solo Wsoft cambia H a 0,5. Xc0 usa M = 0. Xc0 y los controles Wsoft, Wdt, Wref y Wphase parten de la geometría V0124. Wphase mueve la malla media celda, Wdt reduce CFL a la mitad y Wref reduce la celda a 20 µm y la separación de partículas a 10 µm, manteniendo cuatro por celda. W25 mantiene las condiciones de desarrollo a 25 m/min. Las réplicas W0123 a W0125 tienen sus radios publicados a 30 m/min. Cada carpeta es independiente de las demás.
+El [manifiesto adicional](casos/bulk_cases.txt) añade M, k y H tras los parámetros de la [campaña original](casos/campaign.txt). En la línea principal M = 5, k = 2 y H = 1. Solo Wsoft cambia H a 0,5. Xc0 usa M = 0. Xc0 y los controles Wsoft, Wdt, Wref y Wphase parten de la geometría V0124. Wphase mueve la malla media celda, Wdt reduce CFL a la mitad y Wref reduce la celda a 20 µm y la separación de partículas a 10 µm, manteniendo cuatro por celda. W25 mantiene las condiciones de desarrollo a 25 m/min. Las réplicas W0123 a W0125 tienen sus radios publicados a 30 m/min. Cada carpeta es independiente de las demás.
 
 Desde la raíz del repositorio, con GCC 13.1.0 en Hypatia, se puede ejecutar la campaña mediante Slurm.
 
@@ -53,7 +55,7 @@ done
 python3 mpm_apic/experiment/compare.py runs/bulk_check/fisica.csv runs/bulk_check/resumen.csv runs/bulk_check/experimento.csv --bulk
 ```
 
-La prueba bulk_test.cpp construye S de dos maneras, comprueba conservación de constantes, simetría, disipación, energía y tensión conjugada en 18 configuraciones y exige que J permanezca idéntico. La auditoría externa reconstruye ψ, p y p_local a partir de los CSV.
+La prueba [bulk_test.cpp](tests/bulk_test.cpp) construye S de dos maneras, comprueba conservación de constantes, simetría, disipación, energía y tensión conjugada en 18 configuraciones y exige que J permanezca idéntico. La auditoría externa reconstruye ψ, p y p_local a partir de los CSV.
 
 ## Fluctuaciones
 
@@ -74,3 +76,11 @@ python3 mpm_apic/checks/flow/flujo.py runs/W0124 --R 39 --rake 0 --salida runs/f
 ```
 
 Usar 43.1 para W0123, 38.4 para W0125 y radio 25 con ataque 10 para W25. El script checks/ramas.py recoge las [pruebas diagnósticas](checks/probes/README.md) bajo una raíz que contenga ramas/CASO/trace.csv y sus registros de Slurm.
+
+## Pruebas opcionales de presión y contacto
+
+Los [casos T, H y U](casos/README.md) permiten separar tres efectos. El corte largo usa los valores de referencia.
+
+- **Amortiguamiento.** Se añade una tensión proporcional a la rapidez con que cambia el volumen. El coeficiente es γ h √[ρ(K + 4G/3)]. Se mide por separado la presión que impulsa el movimiento y la que queda tras el paso. El trabajo de esta corrección puede tener ambos signos.
+- **Orden de contacto.** Con 0 se prueban ambos sentidos alrededor del filo y se elige el que conserva más peso entre vecinos. Con −1 o +1 se usa un sentido fijo. La prueba de separación es la misma.
+- **Rozamiento.** Hshear limita el impulso tangencial según la resistencia del acero al corte. Se estima esa resistencia dividiendo el esfuerzo de fluencia por √3. Se supone un tramo de contacto de longitud ΔX por punto. Ambos métodos de contacto conservan la tolerancia de 10⁻⁹ m/s.

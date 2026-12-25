@@ -1,0 +1,4 @@
+numpy
+scipy
+Pillow>=9.1
+imageio-ffmpeg

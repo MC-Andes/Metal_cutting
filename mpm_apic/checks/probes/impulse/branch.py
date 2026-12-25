@@ -1,4 +1,4 @@
-"""Build isolated short sensitivities from the exact bulk source and tracer."""
+"""Prepara una prueba corta de presión desde el mismo estado del metal."""
 from pathlib import Path
 import sys
 m=Path(sys.argv[1])

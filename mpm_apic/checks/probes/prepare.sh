@@ -2,7 +2,11 @@
 # Prepare isolated sibling directories of W0124. No job submission.
 set -euo pipefail
 src=$(cd "$(dirname "$0")" && pwd)
-m=$(cd "$src/../.." && pwd)
+# Estos controles modifican texto de la versión de 1 mm. Usar siempre esa versión.
+rev=c470b96d1bbe01b162f037292d8629b93b96db79
+m=$(mktemp -d)
+trap 'rm -rf "$m"' EXIT
+git -C "$src/../.." archive "$rev" chip.cpp mat.hpp contact.hpp checks/trace.cpp | tar -xf - -C "$m"
 dest=$(cd "$1" && pwd)
 test -s "$dest/W0124/state0030.bin"
 cd "$dest"

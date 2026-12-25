@@ -1,6 +1,8 @@
 # Ensayo de visibilidad en el borde de corte
 
-## Algoritmo
+¿Pueden dos puntos vecinos intercambiar fuerza si el filo pasa entre ellos? El programa comprueba si la línea que los une atraviesa la herramienta. Si la atraviesa, separa sus contribuciones a la cuadrícula.
+
+## Cálculo de la separación
 
 Un útil convexo con dos caras seminfinitas tangentes a un arco de centro c y radio R admite normales exteriores n(θ) en [−90° − incidencia, ataque]. La visibilidad física de dos partículas se define aquí por la ausencia de intersección del segmento entre sus centros con el interior del útil real. El desplazamiento de contacto por el tamaño de partícula se usa exclusivamente en la restricción de contacto. No se amplía el útil para determinar visibilidad.
 
@@ -45,4 +47,4 @@ El problema reducido usa la matriz de movilidad Dᵢⱼ = Σₖ wᵢₖ wⱼₖ 
 
 Se parte del estado estimado por el último barrido. Cada combinación define un sistema lineal con pivoteo parcial. Las violaciones generan estados vecinos, con un límite de 2048 candidatos. La comprobación final recalcula las velocidades en la malla, exige impulso normal no negativo, pertenencia al cono, cierre normal activo y el mismo residuo del punto fijo de Coulomb que PGS. Se aborta si se agota la búsqueda. Esta verificación no certifica unicidad ni existencia para geometrías arbitrarias.
 
-La prueba `direct_test.cpp` inicia la búsqueda con todos los contactos abiertos, tanto con campo único como con partición, dos holguras y tres coeficientes de fricción. Compara el impulso total con PGS y verifica independientemente complementariedad y disipación. En las doce configuraciones locales, el residuo máximo resultó 2,15 × 10⁻¹⁶ m/s y la discrepancia relativa máxima de impulso 9,06 × 10⁻¹⁰.
+La prueba [direct_test.cpp](tests/direct_test.cpp) inicia la búsqueda con todos los contactos abiertos, tanto con campo único como con partición, dos holguras y tres coeficientes de fricción. Compara el impulso total con PGS y verifica independientemente complementariedad y disipación. En las doce configuraciones locales, el residuo máximo resultó 2,15 × 10⁻¹⁶ m/s y la discrepancia relativa máxima de impulso 9,06 × 10⁻¹⁰.

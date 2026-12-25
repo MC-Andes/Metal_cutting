@@ -1,3 +1,4 @@
+"""Prueba otras formas de agrupar partículas visibles desde el filo."""
 from pathlib import Path
 import sys
 m=Path(sys.argv[1])

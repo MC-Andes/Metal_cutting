@@ -1,3 +1,4 @@
+"""Incluye el cambio espacial de los pesos en la prueba del filo."""
 from pathlib import Path
 import sys
 s=Path(sys.argv[1]).read_text()

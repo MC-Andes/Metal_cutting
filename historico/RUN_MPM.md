@@ -1,13 +1,13 @@
-# Ejecutar el MPM actual
+# Modelo anterior de cuatro esquinas (Q4)
 
-Requiere Python 3.12, un compilador C++17 (`c++`) y las cabeceras de desarrollo de Python. Ejecutar desde la raíz del repositorio. No requiere Kratos para esta ruta MPM. Eigen 3.4.0 está incluido con su manifiesto y licencias dentro del archivo de distribución.
+Requiere Python 3.12, un compilador C++17 (`c++`) y las cabeceras de desarrollo de Python. Ejecutar desde la carpeta `historico/`. No requiere Kratos para esta ruta MPM. Eigen 3.4.0 está incluido con su manifiesto y licencias dentro del archivo de distribución.
 
 ```sh
 python3.12 -m venv .venv
 .venv/bin/python -m pip install -r requirements-mpm.txt
 
 MPM_LAUNCH=reports/corte_desarrollado_numerico_20260910/formulacion/mpm_runtime_frozen_v4/launch.py
-.venv/bin/python -I "$MPM_LAUNCH" prepare runs/runtime_mpm_v7 --backend certified_range_robust --case cases/cutting2d/mpm_ck45_current.json
+.venv/bin/python -I "$MPM_LAUNCH" prepare runs/runtime_mpm_v7 --backend certified_range_robust --case ../mpm_apic/casos/mpm_ck45_current.json
 .venv/bin/python -I "$MPM_LAUNCH" check runs/runtime_mpm_v7 --grid-h 25e-6 --material-h 6.25e-6 --dt 100e-9 --startup-dt 25e-12 --end 1.2e-3 --wall 43200 --threads 8
 .venv/bin/python -I "$MPM_LAUNCH" run runs/runtime_mpm_v7 --destination runs/corte_mpm_v7 --grid-h 25e-6 --material-h 6.25e-6 --dt 100e-9 --startup-dt 25e-12 --end 1.2e-3 --wall 43200 --threads 8
 ```
@@ -35,7 +35,7 @@ Desde la raíz, con el entorno anterior instalado y destinos nuevos:
 
 ```sh
 MPM_LAUNCH=reports/corte_desarrollado_numerico_20260910/formulacion/mpm_runtime_frozen_v4/launch.py
-.venv/bin/python -I "$MPM_LAUNCH" prepare runs/runtime_mpm_smoke --backend certified_range_robust --case cases/cutting2d/mpm_ck45_current.json
+.venv/bin/python -I "$MPM_LAUNCH" prepare runs/runtime_mpm_smoke --backend certified_range_robust --case ../mpm_apic/casos/mpm_ck45_current.json
 .venv/bin/python -I "$MPM_LAUNCH" check runs/runtime_mpm_smoke --grid-h 100e-6 --material-h 25e-6 --dt 100e-9 --startup-dt 25e-12 --end 50e-12 --wall 30 --threads 1
 .venv/bin/python -I "$MPM_LAUNCH" run runs/runtime_mpm_smoke --destination runs/mpm_smoke --grid-h 100e-6 --material-h 25e-6 --dt 100e-9 --startup-dt 25e-12 --end 50e-12 --wall 30 --threads 1
 ```

@@ -26,7 +26,7 @@ Para regenerar los CSV se requiere Poppler y el PDF de la editorial.
 
 ```sh
 python3 extract.py final.pdf .
-python3 make_klippel_cases.py ../../cases/cutting2d/mpm_ck45_current.json ck45_30mmin.csv cases
+python3 make_klippel_cases.py ../casos/mpm_ck45_current.json ck45_30mmin.csv cases
 ```
 
 Las entradas JSON se preparan para el esquema `cutting2d-case-v2` de GitHub. Si el lanzador controla el horizonte, se debe indicar también `--end 0.002`. Preparar una entrada no acredita que el cálculo alcance dicho horizonte.

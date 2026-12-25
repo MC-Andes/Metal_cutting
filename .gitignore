@@ -7,3 +7,4 @@ results/
 # Local native builds and simulation output
 .build/
 runs/
+joined/
